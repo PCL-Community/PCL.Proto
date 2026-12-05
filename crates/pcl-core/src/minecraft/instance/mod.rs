@@ -173,24 +173,28 @@ impl McInstance {
             .ok_or(McInstanceError::InvalidVersionFolder)?;
         let json_path = version_folder.join(format!("{folder_name}.json"));
         if json_path.is_file() {
-            let json_reader =
-                fs::File::open(&json_path).map_err(|_| McInstanceError::InvalidVersionJson)?;
-            let json_content: serde_json::Value = serde_json::from_reader(json_reader)
+            let json_bytes =
+                fs::read(&json_path).map_err(|_| McInstanceError::InvalidVersionJson)?;
+            let json_content: serde_json::Value = serde_json::from_slice(&json_bytes)
                 .map_err(|_| McInstanceError::InvalidVersionJson)?;
             let id = json_content["id"]
                 .as_str()
-                .ok_or(McInstanceError::InvalidVersionJson)?;
-            let chain = match read_version_chain(&json_path, &repo.path) {
+                .ok_or(McInstanceError::InvalidVersionJson)?
+                .to_string();
+            let chain = match read_version_chain_inner(&json_path, Some(json_content), &repo.path) {
                 Ok(chain) => chain,
-                Err(error) if version_folder.join(format!("{folder_name}.jar")).is_file() => {
+                Err((Some(root), error))
+                    if version_folder.join(format!("{folder_name}.jar")).is_file() =>
+                {
                     log::debug!(
                         "Cannot resolve instance inheritance {}: {error:#}",
                         json_path.display()
                     );
-                    vec![(json_path.clone(), json_content.clone())]
+                    vec![(json_path.clone(), root)]
                 }
                 Err(_) => return Err(McInstanceError::InvalidVersionJson),
             };
+            let json_content = &chain[0].1;
             let version = {
                 let patches = json_content["patches"].as_array();
                 if let Some(patches) = patches {
@@ -213,7 +217,7 @@ impl McInstance {
                             .or_else(|| value["id"].as_str())
                     })
                 })
-                .unwrap_or(id)
+                .unwrap_or(&id)
                 .to_string();
             let jar_name = chain.iter().find_map(|(_, value)| value["jar"].as_str());
             let jar_path = if let Some(jar_name) = jar_name {
@@ -234,7 +238,7 @@ impl McInstance {
             };
             let (plugin_type, plugins_version) = detect_loaders(&chain, &version);
             Ok(McInstance {
-                id: id.to_string(),
+                id,
                 name: folder_name.to_string(),
                 directory: version_folder.to_path_buf(),
                 jar_path,
@@ -611,32 +615,71 @@ fn uses_forge_instance_jar(chain: &[(PathBuf, Value)], version: &str) -> bool {
     forge && modern
 }
 
+fn read_json_file(path: &Path) -> anyhow::Result<Value> {
+    let bytes = fs::read(path).with_context(|| format!("Cannot read {}", path.display()))?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
 fn read_version_chain(path: &Path, repo: &Path) -> anyhow::Result<Vec<(PathBuf, Value)>> {
-    let mut chain = Vec::new();
+    read_version_chain_inner(path, None, repo).map_err(|(_, error)| error)
+}
+
+fn read_version_chain_inner(
+    path: &Path,
+    mut initial: Option<Value>,
+    repo: &Path,
+) -> Result<Vec<(PathBuf, Value)>, (Option<Value>, anyhow::Error)> {
+    let mut chain: Vec<(PathBuf, Value)> = Vec::new();
     let mut seen = HashSet::new();
     let mut path = path.to_owned();
+    let fail = |fallback: Option<Value>, mut chain: Vec<(PathBuf, Value)>, error| {
+        let root = if chain.is_empty() {
+            fallback
+        } else {
+            Some(chain.swap_remove(0).1)
+        };
+        Err((root, error))
+    };
     loop {
-        let name = path
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .context("Invalid version path")?;
-        crate::io::files::validate_file_name(name)?;
-        ensure!(
-            chain.len() < 32 && seen.insert(name.to_owned()),
-            "Cyclic or excessively deep version inheritance"
-        );
-        let value: Value = serde_json::from_reader(
-            fs::File::open(&path).with_context(|| format!("Cannot read {}", path.display()))?,
-        )?;
-        ensure!(value.is_object(), "Version metadata must be an object");
+        let Some(name) = path.file_stem().and_then(|name| name.to_str()) else {
+            return fail(initial, chain, anyhow::anyhow!("Invalid version path"));
+        };
+        if let Err(error) = crate::io::files::validate_file_name(name) {
+            return fail(initial, chain, error);
+        }
+        if chain.len() >= 32 || !seen.insert(name.to_owned()) {
+            return fail(
+                initial,
+                chain,
+                anyhow::anyhow!("Cyclic or excessively deep version inheritance"),
+            );
+        }
+        let value = match initial.take() {
+            Some(value) => value,
+            None => match read_json_file(&path) {
+                Ok(value) => value,
+                Err(error) => return fail(None, chain, error),
+            },
+        };
+        if !value.is_object() {
+            return fail(
+                Some(value),
+                chain,
+                anyhow::anyhow!("Version metadata must be an object"),
+            );
+        }
         let parent = match value.get("inheritsFrom") {
             None | Some(Value::Null) => None,
-            Some(Value::String(id)) if !id.is_empty() => Some(id.clone()),
-            _ => anyhow::bail!("Invalid version parent"),
+            Some(Value::String(id)) if !id.is_empty() => {
+                if let Err(error) = crate::io::files::validate_file_name(id) {
+                    return fail(Some(value), chain, error);
+                }
+                Some(id.clone())
+            }
+            _ => return fail(Some(value), chain, anyhow::anyhow!("Invalid version parent")),
         };
         chain.push((path, value));
         let Some(parent) = parent else { break };
-        crate::io::files::validate_file_name(&parent)?;
         path = repo
             .join("versions")
             .join(&parent)
