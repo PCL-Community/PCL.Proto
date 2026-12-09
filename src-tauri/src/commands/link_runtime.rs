@@ -432,7 +432,7 @@ pub fn get_link_runtime_status() -> LinkRuntimeStatus {
 #[cfg(windows)]
 #[tauri::command(rename_all = "snake_case")]
 pub async fn install_link_runtime(
-    manager: tauri::State<'_, DownloadManager>,
+    manager: tauri::State<'_, pcl_core::io::download::DownloadManager>,
     on_event: tauri::ipc::Channel<LinkRuntimeEvent>,
 ) -> Result<LinkRuntimeStatus, String> {
     imp::install(&manager, on_event).await

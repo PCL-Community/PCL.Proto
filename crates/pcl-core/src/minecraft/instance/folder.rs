@@ -100,9 +100,17 @@ impl McFolder {
     }
 
     pub fn game_instance_named(&self, name: &str) -> Option<McInstance> {
-        self.game_instances()
-            .into_iter()
-            .find(|instance| instance.name == name)
+        if name.is_empty() || matches!(name, "." | "..") || name.contains(['/', '\\']) {
+            return None;
+        }
+        let entry = fs::read_dir(self.path.join("versions"))
+            .ok()?
+            .filter_map(Result::ok)
+            .find(|entry| {
+                entry.file_name() == std::ffi::OsStr::new(name)
+                    && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            })?;
+        McInstance::from_version_folder(&entry.path(), self).ok()
     }
 }
 
