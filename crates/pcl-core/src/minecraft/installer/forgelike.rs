@@ -559,8 +559,8 @@ pub(super) async fn run_processors(
         .context("Missing installed loader version ID")?;
     crate::io::files::validate_file_name(id)?;
     let path = root.join("versions").join(id).join(format!("{id}.json"));
-    let version: Value = serde_json::from_reader(
-        fs::File::open(&path)
+    let version: Value = serde_json::from_slice(
+        &fs::read(&path)
             .with_context(|| format!("Installer did not create {}", path.display()))?,
     )?;
     ensure!(
