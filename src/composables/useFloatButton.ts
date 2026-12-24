@@ -1,7 +1,16 @@
 import { pclText } from '@/api/pclLocale'
 import IconDownload from '@/components/icons/header/IconDownload.vue'
 import PSvgIcon from '@/components/widget/PSvgIcon.vue'
-import { h, shallowReactive, type Component } from 'vue'
+import { useTaskManager } from '@/stores/task'
+import {
+  h,
+  onUnmounted,
+  shallowReactive,
+  toValue,
+  watch,
+  type Component,
+  type MaybeRefOrGetter,
+} from 'vue'
 
 export enum FloatButtonType {
   DownloadGame,
@@ -52,4 +61,39 @@ export const useFloatButton = () => {
     floatButtonState,
     setFloatButton: set,
   }
+}
+
+/**
+ * Bind a page-owned floating action button and automatically restore the global
+ * task-manager button when disabled or unmounted.
+ */
+export function usePageFloatButton(
+  type: MaybeRefOrGetter<FloatButtonType>,
+  action: () => void,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
+  const release = () => {
+    if (floatButtonState.action !== action) return
+    floatButtonState.action = undefined
+    const hasTasks = useTaskManager().activeTaskCount > 0
+    if (hasTasks) floatButtonState.type = FloatButtonType.TaskManage
+    floatButtonState.visible = hasTasks
+  }
+
+  watch(
+    [() => toValue(enabled), () => toValue(type)],
+    ([isEnabled, buttonType]) => {
+      if (isEnabled) {
+        floatButtonState.action = action
+        floatButtonState.type = buttonType
+        floatButtonState.visible = true
+      } else {
+        release()
+      }
+    },
+    { immediate: true },
+  )
+
+  onUnmounted(release)
+  return floatButtonState
 }

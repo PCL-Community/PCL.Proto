@@ -1,33 +1,20 @@
 <script setup lang="ts">
 import { showUnavailable } from '@/util/showUnavailable'
 import { pclText } from '@/api/pclLocale'
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed } from 'vue'
 import exportOptions from '@/assets/export-options.json'
 import { useSelectedInstance } from '@/stores/gameLaunch'
 import { pluginShowText, type pluginType } from '@/types/gameInfo'
 import { usePageSettings } from '@/composables/usePageSettings'
 import { useNavAction } from '@/composables/navAction'
 import PButton from '@/components/widget/PButton.vue'
-import { FloatButtonType, useFloatButton } from '@/composables/useFloatButton'
-import { useTaskManager } from '@/stores/task'
+import { FloatButtonType, usePageFloatButton } from '@/composables/useFloatButton'
 import PCard from '@/components/widget/PCard.vue'
 import PCheckBox from '@/components/widget/PCheckBox.vue'
 import PHint from '@/components/widget/PHint.vue'
 import PTextBox from '@/components/widget/PTextBox.vue'
 const instance = useSelectedInstance()
-const { floatButtonState, setFloatButton } = useFloatButton()
-onMounted(() => {
-  floatButtonState.action = showUnavailable
-  setFloatButton(FloatButtonType.ExportInstance)
-  floatButtonState.visible = true
-})
-onUnmounted(() => {
-  if (floatButtonState.action !== showUnavailable) return
-  floatButtonState.action = undefined
-  const hasTasks = useTaskManager().activeTaskCount > 0
-  if (hasTasks) setFloatButton(FloatButtonType.TaskManage)
-  floatButtonState.visible = hasTasks
-})
+usePageFloatButton(FloatButtonType.ExportInstance, showUnavailable)
 const defaults = {
   TextExportName: '',
   TextExportVersion: '',

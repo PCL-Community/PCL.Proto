@@ -5,6 +5,7 @@ import { observeCardResize, updateCardResize } from '@/util/cardResize'
 
 export type FoldStatus = 'unfold' | 'fold' | 'unfoldable'
 export type FoldArrow = 'down' | 'right'
+export type CardBodyLayout = 'flush' | 'stack' | 'grid'
 
 defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
@@ -16,12 +17,14 @@ const props = withDefaults(
     overflowVisible?: boolean
     title?: string
     disabled?: boolean
+    bodyLayout?: CardBodyLayout
   }>(),
   {
     hideTitle: false,
     defaultFoldStatus: 'unfoldable',
     foldArrow: 'down',
     overflowVisible: false,
+    bodyLayout: 'flush',
   },
 )
 
@@ -113,6 +116,10 @@ watch(
       </header>
       <section
         class="mycard-content"
+        :class="{
+          'mycard-body-stack': bodyLayout === 'stack',
+          'mycard-body-grid': bodyLayout === 'grid',
+        }"
         v-if="contentMounted && ($slots.content || $slots.default)"
         :inert="foldState === 'fold' || undefined"
         :aria-hidden="foldState === 'fold' || undefined"
@@ -220,23 +227,31 @@ watch(
 }
 
 .mycard > .mycard-content {
-  font-size: 12px;
+  font-size: 13px;
   margin: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
+.mycard > .mycard-content.mycard-body-stack {
+  padding: 0 25px 15px;
+}
+
+.mycard.hide-title > .mycard-content.mycard-body-stack {
+  padding: 15px 25px;
+}
+
+.mycard > .mycard-content.mycard-body-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 9px;
+  align-items: center;
+  padding: 0 25px 15px;
+}
+
 .description {
   flex: 3;
-}
-
-.pcl-page .mycard-title {
-  font-size: 13px;
-}
-
-.pcl-page .mycard-content {
-  font-size: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {

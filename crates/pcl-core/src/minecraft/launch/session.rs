@@ -21,21 +21,21 @@ const LOADER_SOLUTION_MARKERS: [&str; 3] = [
     "确定了一种可能的解决方法，这样做可能会解决你的问题：",
 ];
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct GameSession {
-    id: String,
-    instance_directory: PathBuf,
-    pid: u32,
-    running: bool,
-    phase: SessionPhase,
-    exit_code: Option<i32>,
-    error: Option<String>,
-    lines: VecDeque<String>,
+    pub id: String,
+    pub instance_directory: PathBuf,
+    pub pid: u32,
+    pub running: bool,
+    pub phase: SessionPhase,
+    pub exit_code: Option<i32>,
+    pub error: Option<String>,
+    pub lines: VecDeque<String>,
 }
 
-#[derive(Clone, Copy, serde::Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-enum SessionPhase {
+pub enum SessionPhase {
     Starting,
     Running,
     Exited,

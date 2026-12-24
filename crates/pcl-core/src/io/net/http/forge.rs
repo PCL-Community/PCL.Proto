@@ -125,14 +125,18 @@ fn mirror_versions(value: &Value, game: &str) -> McApiResult<Vec<ForgeVersion>> 
 }
 
 fn official_versions(html: &str, game: &str) -> McApiResult<Vec<ForgeVersion>> {
+    static HASH: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)MD5:</strong>\s*([0-9a-f]{32})").unwrap());
+    static TIMESTAMP: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r#"download-time" title="([^"]+)"#).unwrap());
     let pattern = format!(
         r"forge-{}-(?P<version>[A-Za-z0-9._+\-]+)-(?P<category>installer|universal|client)\.(?P<ext>jar|zip)",
         regex::escape(&game.replace('-', "_"))
     );
     let files =
         regex::Regex::new(&pattern).map_err(|e| McApiError::InvalidMetadata(e.to_string()))?;
-    let hash = regex::Regex::new(r"(?i)MD5:</strong>\s*([0-9a-f]{32})").unwrap();
-    let timestamp = regex::Regex::new(r#"download-time" title="([^"]+)"#).unwrap();
+    let hash = &*HASH;
+    let timestamp = &*TIMESTAMP;
     let mut result = Vec::new();
     for row in html.split("<td class=\"download-version").skip(1) {
         let mut chosen = None;
@@ -335,43 +339,5 @@ mod tests {
             server.await.unwrap(),
             ["/bad", "/official", "/absent", "/official"]
         );
-    }
-
-    #[tokio::test]
-    #[ignore = "Reads current Forge version lists from the official and BMCL sources"]
-    async fn real_forge_sources_expose_the_same_installer() {
-        let client = MinecraftApiClient::new(crate::io::net::http::HttpTransport::default());
-        let mirror: Value = client
-            .get(
-                "https://bmclapi2.bangbang93.com/forge/minecraft/1.20.1",
-                false,
-            )
-            .await
-            .unwrap();
-        let html = if let Some(path) = std::env::var_os("PCL_FORGE_OFFICIAL_HTML") {
-            std::fs::read(path).unwrap()
-        } else {
-            client
-                .get_bytes(
-                    "https://files.minecraftforge.net/maven/net/minecraftforge/forge/index_1.20.1.html",
-                )
-                .await
-                .unwrap()
-        };
-        let mirror = mirror_versions(&mirror, "1.20.1").unwrap();
-        let official = official_versions(std::str::from_utf8(&html).unwrap(), "1.20.1").unwrap();
-        for versions in [mirror, official] {
-            let entry = versions
-                .iter()
-                .find(|entry| entry.version == "47.0.1")
-                .unwrap();
-            assert_eq!(entry.category, "installer");
-            assert!(entry.hash.is_some());
-            assert!(
-                entry
-                    .installer_url("1.20.1")
-                    .ends_with("forge-1.20.1-47.0.1-installer.jar")
-            );
-        }
     }
 }

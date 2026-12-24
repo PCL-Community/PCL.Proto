@@ -6,7 +6,10 @@
 //! Start script referenced from HMCL
 //! GPL-3.0 License | https://github.com/HMCL-dev/HMCL
 
+use super::classpath::build_classpath;
+use super::patches::{patch_macos_arm_libraries, patch_macos_jna};
 use super::resources;
+use super::script::{filter_access_token, quote_unix, quote_windows};
 use crate::io::net::http::api_client::game::McVersion;
 use crate::minecraft::version::{McArgument, McArgumentValue, McRuleContext, rules_allow};
 use crate::minecraft::{instance::McInstance, java::JavaEntry, profile::McProfile};
@@ -327,9 +330,9 @@ impl LaunchOption {
             .parent()
             .ok_or_else(|| GameLaunchError::Resource("Invalid launch script path".into()))?;
         std::fs::create_dir_all(parent)?;
-        let temp = path.with_extension("pcl-script-tmp");
-        std::fs::write(&temp, script)?;
-        std::fs::rename(&temp, path)?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        std::io::Write::write_all(&mut temp, script.as_bytes())?;
+        temp.persist(path).map_err(|error| error.error)?;
         Ok(())
     }
 
@@ -622,9 +625,10 @@ impl LaunchOption {
                 .insert("is_quick_play_singleplayer".into(), true);
         }
         let expand = |input: &str| -> Result<String, GameLaunchError> {
-            let pattern = regex::Regex::new(r"\$\{([^}]+)\}").unwrap();
+            static PLACEHOLDER: std::sync::LazyLock<regex::Regex> =
+                std::sync::LazyLock::new(|| regex::Regex::new(r"\$\{([^}]+)\}").unwrap());
             let mut missing = None;
-            let expanded = pattern.replace_all(input, |captures: &regex::Captures<'_>| {
+            let expanded = PLACEHOLDER.replace_all(input, |captures: &regex::Captures<'_>| {
                 vars.get(&captures[1]).cloned().unwrap_or_else(|| {
                     missing = Some(captures[1].to_owned());
                     String::new()
@@ -851,302 +855,6 @@ impl LaunchOption {
         )
         .await
     }
-}
-
-fn patch_macos_jna(details: &mut McVersion, context: &McRuleContext) -> anyhow::Result<()> {
-    if context.os != "osx" {
-        return Ok(());
-    }
-    // JNA through 5.12 can abort when macOS returns a long dlopen error.
-    let mut indices = Vec::new();
-    for (index, library) in details.libraries.iter().enumerate() {
-        if !library.rule_allow(context)? {
-            continue;
-        }
-        let parts: Vec<_> = library.name.split(':').collect();
-        if let ["net.java.dev.jna", name @ ("jna" | "jna-platform"), version] = parts.as_slice() {
-            let Ok(version) = version
-                .split('.')
-                .map(str::parse::<u32>)
-                .collect::<Result<Vec<_>, _>>()
-            else {
-                return Ok(());
-            };
-            if version.first() != Some(&5) || version.get(1).copied().unwrap_or(0) >= 13 {
-                return Ok(());
-            }
-            indices.push((index, *name == "jna"));
-        }
-    }
-    if indices.len() != 2
-        || !indices.iter().any(|(_, core)| *core)
-        || !indices.iter().any(|(_, core)| !*core)
-    {
-        return Ok(());
-    }
-    for (index, core) in indices {
-        let name = if core { "jna" } else { "jna-platform" };
-        let (sha1, size) = if name == "jna" {
-            ("33d12735bef894440780fce64f9758d420c7bae2", 2002589)
-        } else {
-            ("a4934c44d25a9d8c2ddf4203affd20330cb3426f", 1378617)
-        };
-        let path = format!("net/java/dev/jna/{name}/5.17.0/{name}-5.17.0.jar");
-        let library = &mut details.libraries[index];
-        library.name = format!("net.java.dev.jna:{name}:5.17.0");
-        library.url = None;
-        library.sha1 = None;
-        library.size = None;
-        library.hint = None;
-        library
-            .downloads
-            .get_or_insert_with(Default::default)
-            .artifact = Some(crate::minecraft::version::DownloadFile {
-            url: format!("https://libraries.minecraft.net/{path}"),
-            path: Some(path),
-            sha1: sha1.into(),
-            size,
-        });
-    }
-    Ok(())
-}
-
-fn patch_macos_arm_libraries(
-    details: &mut McVersion,
-    context: &McRuleContext,
-    mapping: Option<&str>,
-) -> anyhow::Result<()> {
-    if context.os != "osx"
-        || context.arch != "aarch64"
-        || !details.libraries.iter().any(|library| {
-            matches!(
-                library.name.as_str(),
-                "org.lwjgl:lwjgl:3.1.6"
-                    | "org.lwjgl:lwjgl:3.2.1"
-                    | "org.lwjgl.lwjgl:lwjgl-platform:2.9.1"
-                    | "org.lwjgl.lwjgl:lwjgl-platform:2.9.1-nightly-20130708-debug3"
-                    | "org.lwjgl.lwjgl:lwjgl-platform:2.9.2-nightly-20140822"
-            )
-        })
-    {
-        return Ok(());
-    }
-    // Library coordinates and checksums follow HMCL's macos-arm64 native mappings.
-    let replacements: std::collections::HashMap<
-        String,
-        Option<crate::minecraft::version::McLibrary>,
-    > = serde_json::from_str(mapping.ok_or_else(|| {
-        anyhow::anyhow!(
-            "The host must provide {}",
-            resources::MACOS_ARM_LIBRARIES_NAME
-        )
-    })?)?;
-    let mut libraries = Vec::new();
-    for library in &details.libraries {
-        if !library.rule_allow(context)? {
-            libraries.push(library.clone());
-            continue;
-        }
-        let artifact = replacements.get(&library.name);
-        let native = library
-            .natives
-            .contains_key(&context.os)
-            .then(|| replacements.get(&format!("{}:natives", library.name)))
-            .flatten();
-        if artifact.is_none() && native.is_none() {
-            libraries.push(library.clone());
-            continue;
-        }
-        let mut original = library.clone();
-        if let Some(replacement) = artifact {
-            if let Some(replacement) = replacement {
-                libraries.push(replacement.clone());
-            }
-            if let Some(downloads) = &mut original.downloads {
-                downloads.artifact = None;
-            }
-        }
-        if let Some(replacement) = native {
-            if let Some(replacement) = replacement {
-                libraries.push(replacement.clone());
-            }
-            original.natives.clear();
-            if let Some(downloads) = &mut original.downloads {
-                downloads.classifiers.clear();
-            }
-        }
-        if (artifact.is_none()
-            && (original
-                .downloads
-                .as_ref()
-                .is_some_and(|d| d.artifact.is_some())
-                || (original.downloads.is_none() && library.natives.is_empty())))
-            || !original.natives.is_empty()
-        {
-            libraries.push(original);
-        }
-    }
-    details.libraries = libraries;
-    Ok(())
-}
-
-#[cfg(test)]
-mod macos_arm_patch_tests {
-    use super::*;
-    use serde_json::json;
-
-    /// 宿主实际传入的映射来自应用资源；这里用等价结构验证替换规则。
-    const MAPPING: &str = r#"{
-        "org.lwjgl:lwjgl:3.2.1": {
-            "name": "org.lwjgl:lwjgl:3.3.1",
-            "downloads": {"artifact": {"sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 1, "url": "https://example.org/lwjgl.jar"}}
-        },
-        "org.lwjgl:lwjgl:3.2.1:natives": {
-            "name": "org.lwjgl:lwjgl:3.3.1:natives-macos-arm64",
-            "downloads": {"classifiers": {"natives-macos-arm64": {"sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "size": 1, "url": "https://example.org/natives.jar"}}}
-        },
-        "org.lwjgl.lwjgl:lwjgl-platform:2.9.1:natives": {
-            "name": "org.glavo.hmcl:lwjgl2-natives:2.9.3-rc1",
-            "downloads": {"classifiers": {"natives-osx": {"sha1": "cccccccccccccccccccccccccccccccccccccccc", "size": 1, "url": "https://example.org/lwjgl2.jar"}}}
-        },
-        "net.java.jinput:jinput-platform:2.0.5": null,
-        "net.java.jinput:jinput-platform:2.0.5:natives": null
-    }"#;
-
-    #[test]
-    fn patches_legacy_libraries_only_for_arm_java() {
-        let mut details: McVersion = serde_json::from_value(json!({
-            "id":"test", "type":"release", "assets":"test", "mainClass":"Main",
-            "downloads":{"client":{}}, "assetIndex":{"id":"test", "sha1":"", "size":1, "url":""},
-            "libraries":[
-                {"name":"org.lwjgl:lwjgl:3.2.1", "natives":{"osx":"natives-macos"}, "downloads":{"artifact":{}, "classifiers":{"natives-macos":{}}}},
-                {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.1", "natives":{"osx":"natives-osx"}, "downloads":{"classifiers":{"natives-osx":{}}}},
-                {"name":"net.java.jinput:jinput-platform:2.0.5", "natives":{"osx":"natives-osx"}, "downloads":{"classifiers":{"natives-osx":{}}}}
-            ]
-        })).unwrap();
-        let mut context = McRuleContext {
-            os: "osx".into(),
-            arch: "x86_64".into(),
-            version: String::new(),
-            features: Default::default(),
-        };
-        patch_macos_arm_libraries(&mut details, &context, Some(MAPPING)).unwrap();
-        assert_eq!(details.libraries[0].name, "org.lwjgl:lwjgl:3.2.1");
-        context.arch = "aarch64".into();
-        patch_macos_arm_libraries(&mut details, &context, Some(MAPPING)).unwrap();
-        let names: Vec<_> = details
-            .libraries
-            .iter()
-            .map(|lib| lib.name.as_str())
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "org.lwjgl:lwjgl:3.3.1",
-                "org.lwjgl:lwjgl:3.3.1:natives-macos-arm64",
-                "org.glavo.hmcl:lwjgl2-natives:2.9.3-rc1"
-            ]
-        );
-        for library in &details.libraries {
-            if let Some(downloads) = &library.downloads {
-                for info in downloads
-                    .artifact
-                    .iter()
-                    .chain(downloads.classifiers.values())
-                {
-                    info.validate().unwrap();
-                }
-            }
-        }
-        patch_macos_arm_libraries(&mut details, &context, Some(MAPPING)).unwrap();
-        assert_eq!(details.libraries.len(), 3);
-    }
-}
-
-/// Batch tokens break on whitespace and shell metacharacters; quote those arguments.
-fn quote_windows(arg: &str) -> String {
-    // CE 语义：参数已经自带结尾引号时不再二次包裹，否则含空格、盘符或 cmd 元字符才补引号。
-    let needs_quotes = arg.contains(' ')
-        || arg.contains(":\\")
-        || arg
-            .chars()
-            .any(|c| matches!(c, '\t' | ';' | '&' | '|' | '<' | '>' | '^' | '(' | ')'));
-    if needs_quotes && !arg.ends_with('"') {
-        format!("\"{arg}\"")
-    } else {
-        arg.to_owned()
-    }
-}
-
-/// 对齐 CE 的 `McLogFilter.FilterAccessToken`：保留前后各 5 个字符，中间用 `F` 打码。
-/// UUID 与 token 相同（离线登录等场景）时不打码。
-fn filter_access_token(script: String, token: Option<&str>, uuid: &str) -> String {
-    let Some(token) = token.filter(|token| token.len() >= 10 && *token != uuid) else {
-        return script;
-    };
-    let chars: Vec<char> = token.chars().collect();
-    let masked: String = chars[..5]
-        .iter()
-        .copied()
-        .chain(std::iter::repeat_n('F', chars.len() - 10))
-        .chain(chars[chars.len() - 5..].iter().copied())
-        .collect();
-    script.replace(token, &masked)
-}
-
-fn quote_unix(arg: &str) -> String {
-    format!("'{}'", arg.replace('\'', "'\\''"))
-}
-
-fn build_classpath(
-    instance: &McInstance,
-    details: &McVersion,
-    context: &McRuleContext,
-    head: &[std::path::PathBuf],
-) -> Result<String, GameLaunchError> {
-    let mut classpath: Vec<_> = head.iter().rev().cloned().collect();
-    let mut seen = std::collections::HashSet::new();
-    for lib in &details.libraries {
-        if !lib
-            .rule_allow(context)
-            .map_err(|e| GameLaunchError::InvalidMetadata(e.to_string()))?
-        {
-            continue;
-        }
-        let Some(path) = lib
-            .classpath_path(&instance.global_dir, &instance.directory)
-            .map_err(|e| GameLaunchError::InvalidMetadata(e.to_string()))?
-        else {
-            continue;
-        };
-        let key = lib
-            .classpath_key()
-            .map_err(|e| GameLaunchError::InvalidMetadata(e.to_string()))?;
-        if !seen.insert(key) {
-            continue;
-        }
-        if !path.is_file() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("Missing library: {}", path.display()),
-            )
-            .into());
-        }
-        classpath.push(path);
-    }
-    if !instance.jar_path.is_file() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "Minecraft client JAR not found",
-        )
-        .into());
-    }
-    classpath.push(instance.jar_path.clone());
-    let joined = std::env::join_paths(classpath)
-        .map_err(|e| GameLaunchError::InvalidMetadata(e.to_string()))?;
-    joined
-        .into_string()
-        .map_err(|_| GameLaunchError::InvalidMetadata("Classpath is not valid Unicode".into()))
 }
 
 /// 测试里构造启动请求的最小输入。

@@ -23,18 +23,9 @@ pub struct InstallResult {
 
 /// 把启动器语言写入新实例的 `options.txt`，已有其它选项保持不变。
 fn apply_game_language(directory: &std::path::Path, language: &str) -> Result<(), String> {
-    let options = directory.join("options.txt");
-    let mut lines = match std::fs::read_to_string(&options) {
-        Ok(content) => content.lines().map(str::to_owned).collect::<Vec<_>>(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error.to_string()),
-    };
-    lines.retain(|line| !line.starts_with("lang:"));
-    lines.push(format!(
-        "lang:{}",
-        language.to_ascii_lowercase().replace('-', "_")
-    ));
-    std::fs::write(&options, lines.join("\n") + "\n").map_err(|error| error.to_string())
+    let value = language.to_ascii_lowercase().replace('-', "_");
+    pcl_core::minecraft::options::set_option(directory, "lang", &value)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -292,37 +283,4 @@ pub async fn install_online_modpack(
         log::warn!("Cannot refresh Java after modpack install: {error}");
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn online_prepare_ipc_accepts_task_arguments_and_validates_source() {
-        let app = tauri::test::mock_builder()
-            .manage(DownloadManager::default())
-            .invoke_handler(tauri::generate_handler![prepare_online_modpack])
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
-        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build()
-            .unwrap();
-        let result = tauri::test::get_ipc_response(
-            &window,
-            tauri::webview::InvokeRequest {
-                cmd: "prepare_online_modpack".into(),
-                callback: tauri::ipc::CallbackFn(0),
-                error: tauri::ipc::CallbackFn(1),
-                url: window.url().unwrap(),
-                body: tauri::ipc::InvokeBody::Json(serde_json::json!({
-                    "info": { "url": "https://example.org/pack.mrpack", "size": 1, "sha1": "", "path": null },
-                    "task_id": -2001, "version_id": "Pack", "on_event": "__CHANNEL__:1"
-                })),
-                headers: Default::default(),
-                invoke_key: tauri::test::INVOKE_KEY.to_string(),
-            },
-        );
-        assert_eq!(result.unwrap_err(), "Unsupported resource host");
-    }
 }

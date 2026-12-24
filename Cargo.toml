@@ -26,7 +26,6 @@ reqwest = "0.13.5"
 aria2-core = "0.3.14"
 toml = "1"
 uuid = "1"
-lazy_static = "1.5.1"
 
 # 构建配置
 [profile.dev]

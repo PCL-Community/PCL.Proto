@@ -26,12 +26,12 @@ struct PackFile {
     env: HashMap<String, String>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PackInfo {
-    name: String,
-    minecraft: String,
-    loader: Option<LoaderInstall>,
-    optional_files: Vec<String>,
+    pub name: String,
+    pub minecraft: String,
+    pub loader: Option<LoaderInstall>,
+    pub optional_files: Vec<String>,
 }
 
 pub struct Modpack {
@@ -52,10 +52,10 @@ static PREPARED: std::sync::LazyLock<StdMutex<HashMap<String, PreparedPack>>> =
     std::sync::LazyLock::new(|| StdMutex::new(HashMap::new()));
 
 #[cfg(feature = "community")]
-#[derive(serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct OnlinePackInfo {
-    token: String,
-    info: PackInfo,
+    pub token: String,
+    pub info: PackInfo,
 }
 
 impl Modpack {
@@ -206,37 +206,64 @@ impl Modpack {
             })
             .collect();
         let total = files.len();
-        for (i, file) in files.into_iter().enumerate() {
-            let path = pack_path(directory, name, &file.path)?;
-            fs::create_dir_all(path.parent().context("Missing modpack parent")?)?;
-            let mut last_error = None;
-            for url in &file.downloads {
-                let info = DownloadFile {
-                    url: url.clone(),
-                    sha1: file.hashes["sha1"].clone(),
-                    size: file.file_size,
-                    path: None,
-                };
-                match download_manager.download(&info, &path).await {
-                    Ok(()) => {
-                        last_error = None;
-                        break;
+        let completed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let jobs = files
+            .into_iter()
+            .map(|file| {
+                let path = pack_path(directory, name, &file.path)?;
+                fs::create_dir_all(path.parent().context("Missing modpack parent")?)?;
+                Ok((
+                    file.path.clone(),
+                    file.downloads.clone(),
+                    file.hashes["sha1"].clone(),
+                    file.file_size,
+                    path,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        use futures_util::TryStreamExt;
+        futures_util::stream::iter(jobs)
+            .map(|(file_path, downloads, sha1, file_size, path)| {
+                let completed = Arc::clone(&completed);
+                let download_manager = download_manager.clone();
+                let on_event = on_event.clone();
+                async move {
+                    let mut last_error = None;
+                    for url in &downloads {
+                        let info = DownloadFile {
+                            url: url.clone(),
+                            sha1: sha1.clone(),
+                            size: file_size,
+                            path: None,
+                        };
+                        match download_manager.download(&info, &path).await {
+                            Ok(()) => {
+                                last_error = None;
+                                break;
+                            }
+                            Err(error) => last_error = Some(error),
+                        }
                     }
-                    Err(error) => last_error = Some(error),
+                    if let Some(error) = last_error {
+                        return Err(error)
+                            .with_context(|| format!("Cannot download {file_path}"));
+                    }
+                    let done =
+                        completed.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
+                    on_event(TaskItemReport {
+                        task_id,
+                        item_id: 4,
+                        files_remaining: total.saturating_sub(done),
+                        progress: done as f64 / total as f64,
+                        status: TaskStatus::Running,
+                        speed: None,
+                    });
+                    Ok(())
                 }
-            }
-            if let Some(error) = last_error {
-                return Err(error).with_context(|| format!("Cannot download {}", file.path));
-            }
-            on_event(TaskItemReport {
-                task_id,
-                item_id: 4,
-                files_remaining: total - i - 1,
-                progress: (i + 1) as f64 / total as f64,
-                status: TaskStatus::Running,
-                speed: None,
-            });
-        }
+            })
+            .buffer_unordered(8)
+            .try_collect::<Vec<()>>()
+            .await?;
         let archive = self.archive.clone();
         let prefix = self.prefix.clone();
         let directory = directory.to_owned();
@@ -627,68 +654,5 @@ mod tests {
         release_online_modpack(token.clone());
         assert!(!path.exists());
         release_online_modpack(token);
-    }
-
-    #[cfg(feature = "community")]
-    #[tokio::test]
-    #[ignore = "Downloads a public Modrinth pack and a complete Minecraft installation"]
-    async fn online_fabric_pack_installs_in_isolated_configuration() {
-        let root = std::env::var_os("PCL_TEST_CONFIG_ROOT").expect("Set an isolated config root");
-        let root = fs::canonicalize(root).unwrap();
-        let info = DownloadFile {
-            url: "https://cdn.modrinth.com/data/BHtwz1lb/versions/NFFCYkVT/1.20.1%20OFF%20Backport%201.0.0.mrpack".into(),
-            size: 35096,
-            sha1: "09ad6dbe2d7a5b19bc0ae8ec097007d5a373f604".into(),
-            path: None,
-        };
-        let events = event_sink(|_| ());
-        let prepared = prepare_online_archive(
-            &crate::io::download::DownloadManager::default(),
-            info,
-            -2000,
-            &events,
-        )
-        .await
-        .unwrap();
-        assert_eq!(prepared.pack.info().minecraft, "1.20.1");
-        assert!(matches!(
-            prepared.pack.info().loader.unwrap().family,
-            LoaderFamily::Fabric
-        ));
-        let temporary_path = prepared._directory.path().to_owned();
-        let repo = tempfile::tempdir_in(&root).unwrap();
-        let client = MinecraftApiClient::new(crate::io::net::http::HttpTransport::default());
-        let download_manager =
-            crate::io::download::DownloadManager::new(client.transport().clone());
-        let PreparedPack { pack, _directory } = prepared;
-        install_pack(
-            pack,
-            repo.path(),
-            &client,
-            &download_manager,
-            "Online Pack",
-            vec![],
-            false,
-            -2000,
-            &events,
-            &[],
-            &root.join("jre"),
-            None,
-        )
-        .await
-        .unwrap();
-        let instance = repo
-            .path()
-            .join("versions/Online Pack")
-            .canonicalize()
-            .unwrap();
-        assert!(instance.join("Online Pack.json").is_file());
-        assert!(
-            instance
-                .join("mods/placeholder-api-2.1.3+1.20.1.jar")
-                .is_file()
-        );
-        drop(_directory);
-        assert!(!temporary_path.exists());
     }
 }

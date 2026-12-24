@@ -5,18 +5,10 @@ import type { DownloadStats } from '@/api/downloadSettings'
 import { useTaskManager } from '@/stores/task'
 import useSideNavState from '@/stores/windowState'
 import { pclText } from '@/api/pclLocale'
+import { formatSpeed } from '@/util/format'
 const tasks = useTaskManager()
 const network = ref<DownloadStats | null>(null)
-const totalSpeed = computed(() => network.value?.speed ?? 0)
-const speed = computed(() =>
-  !network.value
-    ? '—'
-    : totalSpeed.value < 1024
-      ? `${totalSpeed.value.toFixed(0)} B/s`
-      : totalSpeed.value < 1048576
-        ? `${(totalSpeed.value / 1024).toFixed(1)} KiB/s`
-        : `${(totalSpeed.value / 1048576).toFixed(1)} MiB/s`,
-)
+const speed = computed(() => (network.value ? formatSpeed(network.value.speed) : '—'))
 const stats = computed(() => [
   { title: 'Speed.Progress.Total', value: `${tasks.totalProgress} %` },
   { title: 'Speed.Progress.Speed', value: speed.value },

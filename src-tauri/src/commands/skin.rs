@@ -3,7 +3,7 @@ use base64::{Engine, engine::general_purpose};
 use pcl_core::io::net::http::api_client::MinecraftApiClient;
 use pcl_core::minecraft::profile::skin;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, path::BaseDirectory};
+use tauri::{AppHandle, Manager};
 use tokio::{fs::File, io::AsyncWriteExt};
 
 #[tauri::command]
@@ -30,36 +30,32 @@ pub async fn fetch_skin_from_url(
     url: &str,
     uuid: &str,
 ) -> Result<String, String> {
-    let skin_cache_dir = app.path().app_cache_dir().unwrap().join("skins");
-    tokio::fs::create_dir_all(&skin_cache_dir)
-        .await
-        .map_err(|err| err.to_string())?;
+    let skin_path = cache_path(&app, uuid)?;
+    if let Some(parent) = skin_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|err| err.to_string())?;
+    }
     let skin_bytes = api_client
         .get_bytes(url)
         .await
         .map_err(|err| err.to_string())?;
-    let skin_path = skin_cache_dir.join(format!("{uuid}.png"));
     let mut file = File::create(&skin_path)
         .await
         .map_err(|err| err.to_string())?;
     file.write_all(&skin_bytes)
         .await
         .map_err(|err| err.to_string())?;
-    let base64_string = general_purpose::STANDARD.encode(&skin_bytes);
-    Ok(format!("data:image/png;base64,{}", base64_string))
+    Ok(data_url(&skin_bytes))
 }
 
 #[tauri::command]
 pub async fn fetch_skin_from_uuid_cached(app: AppHandle, uuid: &str) -> Result<String, String> {
-    let skin_cache_path = app
-        .path()
-        .resolve(format!("skins/{uuid}.png"), BaseDirectory::AppCache)
-        .map_err(|err| err.to_string())?;
+    let skin_cache_path = cache_path(&app, uuid)?;
     let skin_bytes = tokio::fs::read(&skin_cache_path)
         .await
         .map_err(|err| err.to_string())?;
-    let base64_string = general_purpose::STANDARD.encode(&skin_bytes);
-    Ok(format!("data:image/png;base64,{}", base64_string))
+    Ok(data_url(&skin_bytes))
 }
 
 /// 档案皮肤，对照 CE 的 skinMs / skinAuth / skinLegacy 三个加载器。
@@ -104,12 +100,7 @@ pub async fn fetch_profile_skin(
             default,
         });
     }
-    let cache = app
-        .path()
-        .app_cache_dir()
-        .map_err(|error| error.to_string())?
-        .join("skins")
-        .join(format!("{}.png", profile.uuid));
+    let cache = cache_path(&app, &profile.uuid)?;
     if !refresh
         && let Ok(bytes) = tokio::fs::read(&cache).await
         && !bytes.is_empty()
@@ -189,15 +180,20 @@ pub async fn change_offline_skin(
 }
 
 fn data_url(bytes: &[u8]) -> String {
-    use base64::Engine;
     format!(
         "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
+        general_purpose::STANDARD.encode(bytes)
     )
 }
 
-/// 皮肤缓存路径，保存与刷新皮肤都从这里取。
+/// 皮肤缓存路径，校验 UUID 格式防止路径穿越；保存与刷新皮肤都从这里取。
 fn cache_path(app: &AppHandle, uuid: &str) -> Result<std::path::PathBuf, String> {
+    let valid_uuid = !uuid.is_empty()
+        && uuid.len() <= 36
+        && uuid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    if !valid_uuid {
+        return Err("Invalid profile UUID".into());
+    }
     Ok(app
         .path()
         .app_cache_dir()
@@ -285,6 +281,8 @@ pub async fn change_microsoft_skin(
         result => result?,
     }
     // 换完皮肤立刻失效本地缓存，界面重新拉取即可看到新皮肤。
-    let _ = tokio::fs::remove_file(cache_path(&app, &stored.uuid).unwrap_or_default()).await;
+    if let Ok(path) = cache_path(&app, &stored.uuid) {
+        let _ = tokio::fs::remove_file(path).await;
+    }
     Ok(())
 }

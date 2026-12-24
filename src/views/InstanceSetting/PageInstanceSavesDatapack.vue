@@ -5,15 +5,16 @@ import { pclText } from '@/api/pclLocale'
 import { usePageSettings } from '@/composables/usePageSettings'
 import PButton from '@/components/widget/PButton.vue'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import PLoading from '@/components/widget/PLoading.vue'
 import PSearchBox from '@/components/widget/PSearchBox.vue'
 import PIconTextButton from '@/components/widget/PIconTextButton.vue'
 import PSelectionToolbar from '@/components/widget/PSelectionToolbar.vue'
 import PLocalModItem from '@/components/widget/PLocalModItem.vue'
-import { popupNativeMenu } from '@/util/nativeMenu'
 import { computed, ref, watch } from 'vue'
 import PComboBox from '@/components/widget/PComboBox.vue'
 import { useInstanceResources } from '@/composables/useInstanceResources'
+import { useResourceSelection } from '@/composables/useResourceSelection'
 import { useSelectedInstance } from '@/stores/gameLaunch'
 
 const route = useRoute()
@@ -21,12 +22,10 @@ const router = useRouter()
 const instance = useSelectedInstance()
 const { values } = usePageSettings('PageInstanceSavesDatapack', {
   filter: 'All',
-  SearchBox: '',
 })
-const selectedSave = ref(
-  String(route.query.id || '')
-    .split(/[\\/]/)
-    .pop() || '',
+const query = ref<string>()
+const selectedSave = ref<string | undefined>(
+  route.query.id ? String(route.query.id).split(/[\\/]/).pop() || undefined : undefined,
 )
 const saveList = useInstanceResources({ kind: () => 'save' })
 const saveOptions = computed(() =>
@@ -41,12 +40,12 @@ function downloadDatapacks() {
   })
 }
 watch(saveOptions, (options) => {
-  if (!selectedSave.value && options.length) selectedSave.value = options[0]?.key || ''
+  if (!selectedSave.value && options.length) selectedSave.value = options[0]?.key
 })
 
 const resources = useInstanceResources({
   kind: () => 'datapack',
-  save: () => selectedSave.value || undefined,
+  save: () => selectedSave.value,
   messages: {
     deleted: 'Instance.Saves.Datapack.Delete.RecycleSingle',
     deletedMultiple: 'Instance.Saves.Datapack.Delete.RecycleMultiple',
@@ -69,72 +68,23 @@ const datapacks = computed(() =>
   })),
 )
 
-const selected = ref(new Set<string>())
-const sort = ref('ResourceName')
+const {
+  selected,
+  sort,
+  selectionActions,
+  chooseSort,
+  select,
+  toggleItem,
+  runSelection,
+  selectionDisabled,
+} = useResourceSelection(resources)
 watch(selectedSave, () => selected.value.clear())
-watch(resources.items, (entries, previous) => {
-  const paths = new Set(entries.map((entry) => entry.path))
-  for (const path of selected.value) {
-    if (paths.has(path)) continue
-    const old = previous.find((entry) => entry.path === path)
-    const renamed =
-      old && entries.find((entry) => entry.name === old.name && entry.enabled !== old.enabled)
-    selected.value.delete(path)
-    if (renamed) selected.value.add(renamed.path)
-  }
-})
-function chooseSort(event: MouseEvent) {
-  void popupNativeMenu(
-    event.currentTarget as Element,
-    ['ResourceName', 'FileName', 'AddTime', 'FileSize'].map((key) => ({
-      text: pclText(`Instance.Resource.Sort.${key}`),
-      action: () => {
-        sort.value = key
-      },
-    })),
-  )
-}
-function select(id: string, checked: boolean) {
-  if (checked) selected.value.add(id)
-  else selected.value.delete(id)
-}
-function toggleItem(id: string) {
-  const entry = resources.items.value.find((item) => item.path === id)
-  if (entry) void resources.toggle(entry)
-}
-function runSelection(action: string) {
-  const chosen = resources.items.value.filter((entry) => selected.value.has(entry.path))
-  if (action === 'Enable') void resources.setEnabled(chosen, true)
-  else if (action === 'Disable') void resources.setEnabled(chosen, false)
-  else if (action === 'Delete') void resources.remove(chosen)
-  else {
-    showUnavailable()
-    return
-  }
-  selected.value.clear()
-}
-const selectionActions = [
-  { id: 'Update', key: 'Instance.Resource.Update', icon: 'upload' },
-  { id: 'Enable', key: 'Instance.Resource.Enable', icon: 'circle-check' },
-  { id: 'Disable', key: 'Instance.Resource.Disable', icon: 'circle-minus' },
-  { id: 'Favorites', key: 'Instance.Resource.Favorite', icon: 'heart' },
-  { id: 'Share', key: 'Instance.Resource.ShareSelected', icon: 'share-2' },
-  { id: 'Delete', key: 'Common.Action.Delete', icon: 'trash-2' },
-]
-const selectedEntries = computed(() =>
-  resources.items.value.filter((entry) => selected.value.has(entry.path)),
-)
-function selectionDisabled(action: string) {
-  if (action === 'Enable') return !selectedEntries.value.some((entry) => !entry.enabled)
-  if (action === 'Disable') return !selectedEntries.value.some((entry) => entry.enabled)
-  return ['Update', 'Favorites', 'Share'].includes(action)
-}
-const visibleDatapacks = computed(() =>
-  datapacks.value
+
+const visibleDatapacks = computed(() => {
+  const needle = query.value?.toLowerCase() ?? ''
+  return datapacks.value
     .filter((pack) => {
-      const matches = `${pack.name} ${pack.description || ''}`
-        .toLowerCase()
-        .includes(String(values.SearchBox).toLowerCase())
+      const matches = `${pack.name} ${pack.description || ''}`.toLowerCase().includes(needle)
       const filter = values.filter
       return (
         matches &&
@@ -149,54 +99,40 @@ const visibleDatapacks = computed(() =>
         : sort.value === 'AddTime'
           ? b.created - a.created || a.name.localeCompare(b.name)
           : a.name.localeCompare(b.name),
-    ),
-)
+    )
+})
 </script>
 <template>
   <div class="pcl-page">
     <PLoading v-if="loading" :loading-text="pclText('Instance.Resource.Datapack.Loading')" />
     <template v-else>
-      <PCard :title="pclText('Instance.Saves.Info.LevelName')">
-        <div style="margin: 0px 15px 15px 15px">
-          <PComboBox v-model="selectedSave" :options="saveOptions" />
-        </div>
+      <PCard :title="pclText('Instance.Saves.Info.LevelName')" body-layout="stack">
+        <PComboBox v-model="selectedSave" :options="saveOptions" />
       </PCard>
       <template v-if="datapacks.length">
-        <PSearchBox
-          :placeholder="pclText('Instance.Resource.Search.Hint')"
-          @search="(query: string) => (values.SearchBox = query || '')"
-        />
+        <PSearchBox v-model="query" :placeholder="pclText('Instance.Resource.Search.Hint')" />
         <PCard hide-title>
           <div class="datapack-actions pcl-button-row">
-            <PButton
-              style="min-width: 110px; padding: 7px 13px"
-              @click="resources.openFolder()"
-              type="tint"
-              >{{ pclText('Common.Action.OpenFolder') }}</PButton
-            >
-            <PButton style="min-width: 110px; padding: 7px 13px" @click="resources.importFiles()">{{
+            <PButton @click="resources.openFolder()" type="tint">{{
+              pclText('Common.Action.OpenFolder')
+            }}</PButton>
+            <PButton @click="resources.importFiles()">{{
               pclText('Instance.Resource.InstallFromFiles')
             }}</PButton>
+            <PButton @click="downloadDatapacks" :disabled="!selectedSave">{{
+              pclText('Instance.Resource.Datapack.DownloadNew')
+            }}</PButton>
+            <PButton @click="() => visibleDatapacks.forEach((pack) => selected.add(pack.id))">{{
+              pclText('Instance.Resource.SelectAll')
+            }}</PButton>
             <PButton
-              style="min-width: 110px; padding: 7px 13px"
-              @click="downloadDatapacks"
-              :disabled="!selectedSave"
-              >{{ pclText('Instance.Resource.Datapack.DownloadNew') }}</PButton
-            >
-            <PButton
-              style="min-width: 110px; padding: 7px 13px"
-              @click="() => visibleDatapacks.forEach((pack) => selected.add(pack.id))"
-              >{{ pclText('Instance.Resource.SelectAll') }}</PButton
-            >
-            <PButton
-              style="min-width: 110px; padding: 7px 13px"
               :title="pclText('Instance.Resource.Datapack.ExportInfo.ToolTip')"
               @click="showUnavailable"
               >{{ pclText('Instance.Resource.ExportInfo') }}</PButton
             >
           </div>
         </PCard>
-        <PCard style="min-height: 55px" hide-title>
+        <PCard hide-title class="datapack-list-card">
           <div class="datapack-filter">
             <div>
               <button
@@ -214,7 +150,7 @@ const visibleDatapacks = computed(() =>
               pclText('Instance.Resource.Sort.Text', [pclText(`Instance.Resource.Sort.${sort}`)])
             }}</PIconTextButton>
           </div>
-          <div style="margin: 8px 18px 22px 20px; display: flex; flex-direction: column">
+          <div class="datapack-list">
             <PLocalModItem
               v-for="pack in visibleDatapacks"
               :key="pack.id"
@@ -242,28 +178,23 @@ const visibleDatapacks = computed(() =>
           </div>
         </PCard>
       </template>
-      <PCard v-if="!datapacks.length" class="pcl-empty-state-card" hide-title>
-        <div class="pcl-empty-state">
-          <h2 class="pcl-empty-state-title pcl-text">
-            {{ pclText('Instance.Resource.Datapack.Empty.Title') }}
-          </h2>
-          <div class="pcl-divider" />
-          <p class="pcl-empty-state-message pcl-text">
-            {{ pclText('Instance.Resource.Datapack.Empty.Description') }}
-          </p>
-          <div class="pcl-empty-state-actions">
-            <PButton @click="resources.importFiles()" type="tint">{{
-              pclText('Instance.Resource.InstallFromFiles')
-            }}</PButton>
-            <PButton @click="downloadDatapacks" :disabled="!selectedSave">{{
-              pclText('Instance.Resource.Datapack.DownloadNew')
-            }}</PButton>
-            <PButton @click="resources.openFolder()">{{
-              pclText('Common.Action.OpenFolder')
-            }}</PButton>
-          </div>
-        </div>
-      </PCard>
+      <PEmptyState
+        v-if="!datapacks.length"
+        :title="pclText('Instance.Resource.Datapack.Empty.Title')"
+        :message="pclText('Instance.Resource.Datapack.Empty.Description')"
+      >
+        <template #actions>
+          <PButton @click="resources.importFiles()" type="tint">{{
+            pclText('Instance.Resource.InstallFromFiles')
+          }}</PButton>
+          <PButton @click="downloadDatapacks" :disabled="!selectedSave">{{
+            pclText('Instance.Resource.Datapack.DownloadNew')
+          }}</PButton>
+          <PButton @click="resources.openFolder()">{{
+            pclText('Common.Action.OpenFolder')
+          }}</PButton>
+        </template>
+      </PEmptyState>
     </template>
     <PSelectionToolbar :count="selected.size">
       <PIconTextButton
@@ -285,6 +216,15 @@ const visibleDatapacks = computed(() =>
   padding: 15px;
 }
 
+.datapack-actions :deep(button) {
+  min-width: 110px;
+  padding: 7px 13px;
+}
+
+.datapack-list-card {
+  min-height: 55px;
+}
+
 .datapack-filter {
   display: flex;
   align-items: center;
@@ -292,5 +232,11 @@ const visibleDatapacks = computed(() =>
   flex-wrap: wrap;
   gap: 10px;
   padding: 15px 15px 0;
+}
+
+.datapack-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 20px 20px;
 }
 </style>

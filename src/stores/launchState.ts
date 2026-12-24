@@ -1,4 +1,5 @@
 import type { DownloadStats } from '@/api/downloadSettings'
+import { formatSpeed } from '@/util/format'
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -19,12 +20,6 @@ export type LaunchFailure = {
 
 export type LaunchProgress = Pick<Launching, 'progress' | 'stage' | 'downloading'> & {
   failure?: LaunchFailure | null
-}
-
-function formatSpeed(speed: number) {
-  if (speed < 1024) return `${speed.toFixed(0)} B/s`
-  if (speed < 1048576) return `${(speed / 1024).toFixed(1)} KiB/s`
-  return `${(speed / 1048576).toFixed(1)} MiB/s`
 }
 
 export const useLaunchState = defineStore('launch-state', () => {

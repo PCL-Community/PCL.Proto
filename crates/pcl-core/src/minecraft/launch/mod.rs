@@ -1,7 +1,12 @@
 pub mod arguments;
 pub mod authlib;
+mod classpath;
 pub mod launcher;
+pub mod memory;
 pub mod offline_skin;
+mod patches;
+pub mod pipeline;
 pub mod resources;
+mod script;
 pub mod session;
 pub mod settings;

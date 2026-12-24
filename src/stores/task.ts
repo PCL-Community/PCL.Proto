@@ -48,7 +48,7 @@ interface Task {
   speed: number
   items: ITaskItem[]
   progress: number
-  error: string
+  error: string | null
   cancelling: boolean
 }
 
@@ -147,7 +147,7 @@ function createTask(
     status: TaskStatus.Running,
     speed: 0,
     progress: 0,
-    error: '',
+    error: null,
     cancelling: false,
     items: stages.map(({ key, itemId }) => ({
       id: itemId,

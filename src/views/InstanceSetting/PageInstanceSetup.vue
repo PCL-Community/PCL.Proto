@@ -332,10 +332,8 @@ const router = useRouter()
     <PErrorRetry :error="launchSettingsError" @retry="saveLaunchSettings()" />
 
     <PHint severity="info" closable>{{ pclText('Instance.Setup.Hint') }}</PHint>
-    <PCard :title="pclText('Setup.Launch.Options.Title')">
-      <div class="pcl-card-body">
-        <div class="settings-grid">
-          <SetupItem :label="pclText('Instance.Setup.Options.InstanceIsolation')" v-slot="{ id }"
+    <PCard :title="pclText('Setup.Launch.Options.Title')" body-layout="grid">
+      <SetupItem :label="pclText('Instance.Setup.Options.InstanceIsolation')" v-slot="{ id }"
             ><PComboBox
               :disabled="!isolationReady || isolationBusy"
               :key="isolationControlRevision"
@@ -378,8 +376,6 @@ const router = useRouter()
               :model-value="javaChoice"
               @update:model-value="selectJava"
           /></SetupItem>
-        </div>
-      </div>
     </PCard>
     <PHint v-if="javaError" severity="warning" style="margin-bottom: 15px"
       >{{ pclText('Instance.Setup.Options.Java.LoadFailed')
@@ -570,7 +566,6 @@ const router = useRouter()
             :disabled="!argumentsReady"
             :input-id="id"
             :title="pclText('Instance.Setup.Advanced.Classpath.ToolTip')"
-            :placeholder="pclText('')"
             v-model="argumentClasspath"
             @blur="saveArguments()"
         /></SetupItem>
@@ -580,7 +575,6 @@ const router = useRouter()
             :input-id="id"
             style="margin: 0px 0px 3px 0px"
             :title="pclText('Instance.Setup.Advanced.PreLaunchCommand.ToolTip')"
-            :placeholder="pclText('')"
             v-model="launchSettings.prelaunch_command"
             @blur="saveLaunchSettings()"
         /></SetupItem>

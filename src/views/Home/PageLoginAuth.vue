@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import PTextBox from '@/components/widget/PTextBox.vue'
 import PButton from '@/components/widget/PButton.vue'
 import type { ProfileView } from '@/types/profile'
@@ -20,9 +20,9 @@ const account = useAccountInfo()
 const progress = loginProgress('auth')
 const loggingIn = computed(() => account.loggingIn)
 
-const server = ref('')
-const username = ref('')
-const password = ref('')
+const server = ref<string>()
+const username = ref<string>()
+const password = ref<string>()
 const oauthMode = ref(false)
 /** 探测结果，对照 CE 的 `_oauthSupported` / `ApiLocation.TryRequestAsync`。 */
 const probe = ref<{
@@ -33,12 +33,12 @@ const probe = ref<{
   website?: string | null
 } | null>(null)
 let probeTimer: ReturnType<typeof setTimeout> | null = null
-let probedAddress = ''
+let probedAddress: string | undefined
 
 /** 名称为空时是注册模式，否则显示找回密码，对照 CE 的 `ComboName_TextChanged`。 */
 const registerMode = ref(true)
 watch(username, (value) => {
-  registerMode.value = value.trim().length === 0
+  registerMode.value = !value?.trim()
 })
 
 async function probeServer(address: string) {
@@ -46,13 +46,13 @@ async function probeServer(address: string) {
   try {
     const info = await account.probeServer(address)
     // 用户在探测期间又改了地址时丢弃过期结果（CE 的 `_authServerUrl` 比较）。
-    if (server.value !== address) return
+    if (server.value?.trim() !== address) return
     probedAddress = address
     probe.value = info
     oauthMode.value = info.oauthSupported
   } catch (error) {
     console.warn('Failed to probe the authentication server', error)
-    if (server.value === address) {
+    if (server.value?.trim() === address) {
       probedAddress = address
       probe.value = null
       oauthMode.value = false
@@ -63,7 +63,13 @@ async function probeServer(address: string) {
 // 地址停顿后再探测，避免每敲一个字符就发请求。
 watch(server, (value) => {
   if (probeTimer) clearTimeout(probeTimer)
-  probeTimer = setTimeout(() => void probeServer(value.trim()), 500)
+  const trimmed = value?.trim()
+  if (!trimmed) return
+  probeTimer = setTimeout(() => void probeServer(trimmed), 500)
+})
+
+onUnmounted(() => {
+  if (probeTimer) clearTimeout(probeTimer)
 })
 
 onMounted(() => {
@@ -76,7 +82,7 @@ onMounted(() => {
 
 function login() {
   if (loggingIn.value) return
-  const address = server.value.trim()
+  const address = server.value?.trim()
   if (!address) {
     sideTip.show(pclText('Launch.Account.Auth.EmptyFields'), 'warn')
     return
@@ -101,25 +107,26 @@ function login() {
     })
     return
   }
-  if (!username.value.trim() || !password.value) {
+  const loginName = username.value?.trim()
+  if (!loginName || !password.value) {
     sideTip.show(pclText('Launch.Account.Auth.EmptyFields'), 'warn')
     return
   }
   void account.startLogin({
     profileType: 'authlib',
     server: apiLocation,
-    username: username.value.trim(),
+    username: loginName,
     password: password.value,
   })
 }
 
 function back() {
   account.resetLoginState()
-  server.value = ''
-  username.value = ''
-  password.value = ''
+  server.value = undefined
+  username.value = undefined
+  password.value = undefined
   probe.value = null
-  probedAddress = ''
+  probedAddress = undefined
   oauthMode.value = false
   emit('view', 'profiles')
 }
@@ -134,7 +141,7 @@ function openRegister() {
 }
 
 function openWebsite() {
-  void openExternal(probe.value?.website || server.value.trim())
+  void openExternal(probe.value?.website || server.value?.trim())
 }
 </script>
 <template>

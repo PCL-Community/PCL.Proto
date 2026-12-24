@@ -48,8 +48,6 @@ pub struct Entry {
     pub created: u64,
     pub enabled: bool,
     pub icon: Option<PathBuf>,
-    /// Filled by the command layer so the webview can load the picture via a scoped protocol.
-    pub token: Option<String>,
     pub display_name: Option<String>,
     pub version: Option<String>,
     pub description: Option<String>,
@@ -69,13 +67,13 @@ fn archive_bytes(
     name: &str,
     limit: u64,
 ) -> Option<Vec<u8>> {
-    let mut file = archive.by_name(name).ok()?;
+    let file = archive.by_name(name).ok()?;
     if file.size() > limit {
         return None;
     }
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes).ok()?;
-    Some(bytes)
+    file.take(limit + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= limit).then_some(bytes)
 }
 
 fn mod_details(path: &Path) -> ModDetails {
@@ -230,6 +228,76 @@ pub fn directory(kind: Kind, game_directory: &Path, save: Option<&str>) -> Resul
     })
 }
 
+/// Ensure a resource path resolves inside `root` (after canonicalization).
+pub fn ensure_inside(root: &Path, path: &Path) -> Result<(), String> {
+    let root = root.canonicalize().map_err(|error| error.to_string())?;
+    let canonical = path.canonicalize().map_err(|error| error.to_string())?;
+    if !canonical.starts_with(&root) {
+        return Err("Resource path is outside the instance directory".into());
+    }
+    Ok(())
+}
+
+/// Resolve and validate an existing save directory inside `game_directory/saves`.
+pub fn resolve_save_dir(game_directory: &Path, save: &str) -> Result<PathBuf, String> {
+    let folder = directory(Kind::Datapack, game_directory, Some(save))?
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let saves = directory(Kind::Save, game_directory, None)?;
+    ensure_inside(game_directory, &saves)?;
+    let saves = saves.canonicalize().map_err(|error| error.to_string())?;
+    let folder = folder.canonicalize().map_err(|error| error.to_string())?;
+    if folder.parent() != Some(saves.as_path()) || !folder.is_dir() {
+        return Err("Save is outside the saves directory".into());
+    }
+    Ok(folder)
+}
+
+/// Resolve and create (if needed) the `datapacks/` directory inside an existing save,
+/// rejecting symlinked directories.
+pub fn resolve_datapack_dir(game_directory: &Path, save: &str) -> Result<PathBuf, String> {
+    let save_dir = resolve_save_dir(game_directory, save)?;
+    let folder = save_dir.join("datapacks");
+    match fs::create_dir(&folder) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    let metadata = fs::symlink_metadata(&folder).map_err(|error| error.to_string())?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("Datapack folder must be a directory inside the save".into());
+    }
+    Ok(folder)
+}
+
+/// Compute the validated destination file path for downloading a resource into `game_directory`.
+pub fn resolve_resource_destination(
+    game_directory: &Path,
+    kind: Kind,
+    filename: &str,
+    save: Option<&str>,
+) -> Result<PathBuf, String> {
+    crate::io::files::validate_file_name(filename).map_err(|error| error.to_string())?;
+    if !matches!(
+        kind,
+        Kind::Mod | Kind::ResourcePack | Kind::Shader | Kind::Save | Kind::Datapack
+    ) {
+        return Err("Select a destination for this resource type".into());
+    }
+    let folder = if kind == Kind::Datapack {
+        resolve_datapack_dir(
+            game_directory,
+            save.ok_or("A save name is required for datapacks")?,
+        )?
+    } else {
+        let folder = directory(kind, game_directory, None)?;
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        folder
+    };
+    Ok(folder.join(filename))
+}
+
 pub fn list(kind: Kind, directory: &Path) -> Result<Vec<Entry>, String> {
     let reader = match fs::read_dir(directory) {
         Ok(reader) => reader,
@@ -315,7 +383,6 @@ pub fn list(kind: Kind, directory: &Path) -> Result<Vec<Entry>, String> {
                 .unwrap_or(0),
             enabled: !disabled,
             icon,
-            token: None,
             display_name: details.name,
             version: details.version,
             description: details.description,
@@ -601,5 +668,31 @@ mod tests {
             directory(Kind::Datapack, &root, Some("world")).unwrap(),
             root.join("saves/world/datapacks")
         );
+    }
+
+    #[test]
+    fn datapack_destination_requires_an_existing_save() {
+        let root = tempfile::tempdir().unwrap();
+        let world = root.path().join("saves/world");
+        fs::create_dir_all(&world).unwrap();
+        let destination = resolve_datapack_dir(root.path(), "world").unwrap();
+        assert_eq!(destination, world.canonicalize().unwrap().join("datapacks"));
+        assert!(destination.is_dir());
+        assert!(resolve_datapack_dir(root.path(), "../escape").is_err());
+        assert!(resolve_datapack_dir(root.path(), "missing").is_err());
+        assert!(!root.path().join("saves/missing").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn datapack_destination_rejects_linked_folders() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let world = root.path().join("saves/world");
+        fs::create_dir_all(&world).unwrap();
+        symlink(outside.path(), world.join("datapacks")).unwrap();
+        assert!(resolve_datapack_dir(root.path(), "world").is_err());
+        assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
     }
 }

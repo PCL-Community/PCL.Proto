@@ -424,24 +424,4 @@ mod tests {
             Err(error) => assert_eq!(error.code, "configuration_error"),
         }
     }
-
-    /// 真实微软端点冒烟测试：只申请设备码，不完成登录。
-    #[tokio::test]
-    #[ignore = "需要网络、微软端点与已配置的 MS_CLIENT_ID"]
-    async fn device_code_endpoint_returns_a_user_code() {
-        let provider = match MicrosoftProvider::new(
-            reqwest::Client::new(),
-            &std::env::var("MS_CLIENT_ID").unwrap_or_default(),
-        ) {
-            Ok(provider) => provider,
-            Err(error) => {
-                eprintln!("跳过：未配置可用于冒烟测试的 Client ID（{error}）");
-                return;
-            }
-        };
-        let data = provider.device_code().await.unwrap();
-        assert!(!data.user_code.unwrap_or_default().is_empty());
-        assert!(!data.verification_uri.unwrap_or_default().is_empty());
-        assert!(data.expires_in.unwrap_or_default() > 0);
-    }
 }

@@ -36,6 +36,32 @@ export interface ModalOptions {
   cancelText?: string
 }
 
+export interface ModalConfirmOptions {
+  title?: string
+  content: string
+  confirmText?: string
+  cancelText?: string
+  confirmType?: ButtonType
+  width?: ModalWidthVariant
+}
+
+export interface ModalAlertOptions {
+  title?: string
+  content: string
+  confirmText?: string
+  width?: ModalWidthVariant
+}
+
+export interface ModalPromptOptions {
+  title: string
+  content?: string
+  defaultInputText?: string
+  confirmText?: string
+  cancelText?: string
+  width?: ModalWidthVariant
+  validate?: (value: string | undefined) => boolean
+}
+
 export interface ModalApi {
   isOpen: Ref<boolean>
   options: Ref<ModalOptions>
@@ -43,4 +69,7 @@ export interface ModalApi {
   selectedValue: Ref<string | undefined>
   open: (options: ModalOptions) => Promise<ModalResult>
   close: (result?: boolean) => void
+  confirm: (options: ModalConfirmOptions) => Promise<boolean>
+  alert: (options: ModalAlertOptions) => Promise<void>
+  prompt: (options: ModalPromptOptions) => Promise<string | null>
 }

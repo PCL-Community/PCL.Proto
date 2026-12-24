@@ -1,5 +1,13 @@
 import { computed, ref, type Ref } from 'vue'
-import { type ModalApi, type ModalOptions, type ModalResult } from '@/types/modal'
+import { pclText } from '@/api/pclLocale'
+import {
+  type ModalAlertOptions,
+  type ModalApi,
+  type ModalConfirmOptions,
+  type ModalOptions,
+  type ModalPromptOptions,
+  type ModalResult,
+} from '@/types/modal'
 
 const state = ref<{ isOpen: boolean; options: ModalOptions }>({ isOpen: false, options: {} })
 
@@ -31,6 +39,67 @@ export function useModal(): ModalApi {
     }
   }
 
+  const confirm = async (options: ModalConfirmOptions): Promise<boolean> => {
+    const result = await open({
+      title: options.title ?? pclText('Common.Dialog.Title'),
+      content: options.content,
+      width: options.width,
+      buttons: [
+        {
+          content: options.confirmText ?? pclText('Common.Action.Confirm'),
+          type: options.confirmType ?? 'tint',
+          operation: () => close(true),
+        },
+        {
+          content: options.cancelText ?? pclText('Common.Action.Cancel'),
+          operation: () => close(false),
+        },
+      ],
+    })
+    return result.confirmed
+  }
+
+  const alert = async (options: ModalAlertOptions): Promise<void> => {
+    await open({
+      title: options.title ?? pclText('Common.Dialog.Title'),
+      content: options.content,
+      width: options.width,
+      buttons: [
+        {
+          content: options.confirmText ?? pclText('Common.Action.Confirm'),
+          type: 'tint',
+          operation: () => close(true),
+        },
+      ],
+    })
+  }
+
+  const prompt = async (options: ModalPromptOptions): Promise<string | null> => {
+    const result = await open({
+      title: options.title,
+      content: options.content,
+      showInput: true,
+      defaultInputText: options.defaultInputText,
+      width: options.width,
+      buttons: [
+        {
+          content: options.confirmText ?? pclText('Common.Action.Confirm'),
+          type: 'tint',
+          operation: () => {
+            if (!options.validate || options.validate(inputValue.value)) {
+              close(true)
+            }
+          },
+        },
+        {
+          content: options.cancelText ?? pclText('Common.Action.Cancel'),
+          operation: () => close(false),
+        },
+      ],
+    })
+    return result.confirmed ? (result.input ?? null) : null
+  }
+
   return {
     isOpen: computed(() => state.value.isOpen),
     options: computed(() => state.value.options),
@@ -38,5 +107,8 @@ export function useModal(): ModalApi {
     selectedValue,
     open,
     close,
+    confirm,
+    alert,
+    prompt,
   }
 }

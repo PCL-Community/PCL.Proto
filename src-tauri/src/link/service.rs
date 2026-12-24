@@ -269,8 +269,8 @@ pub async fn verify_port(port: i64) -> Result<LinkWorld, LinkError> {
 }
 
 fn ensure_runtime_ready() -> Result<(), LinkError> {
-    use crate::commands::link_runtime::{LinkRuntimeState, get_link_runtime_status};
-    if get_link_runtime_status().state == LinkRuntimeState::Ready {
+    use pcl_core::link::runtime::{LinkRuntimeState, status};
+    if status().state == LinkRuntimeState::Ready {
         Ok(())
     } else {
         Err(LinkError::new("easy_tier_unavailable"))

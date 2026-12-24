@@ -29,7 +29,7 @@ import {
 } from '@/api/installSelection'
 import { saveMinecraftVersion } from '@/api/versionActions'
 import { getCompVersions } from '@/api/compProjects'
-import { FloatButtonType, useFloatButton } from '@/composables/useFloatButton'
+import { FloatButtonType, usePageFloatButton } from '@/composables/useFloatButton'
 
 const props = defineProps<{ manual?: boolean; modify?: boolean }>()
 const route = useRoute()
@@ -38,15 +38,14 @@ const versions = shallowRef<IVersionShow>()
 const loading = ref(false)
 const error = ref<string | null>(null)
 const installing = ref(false)
-const { floatButtonState, setFloatButton } = useFloatButton()
 const instance = useSelectedInstance()
 const versionId = computed(() =>
-  props.modify ? instance.instance_info?.version || '' : String(route.query.version_id || ''),
+  props.modify ? instance.instance_info?.version : route.query.version_id ? String(route.query.version_id) : undefined,
 )
-const instanceName = ref(versionId.value)
+const instanceName = ref<string | undefined>(versionId.value)
 const instanceNameEdited = ref(false)
 const plugins = reactive<
-  Record<string, { loading: boolean; versions: McPluginReport[]; error: string }>
+  Record<string, { loading: boolean; versions: McPluginReport[]; error: string | null }>
 >({})
 const selected = reactive<Record<string, string>>({})
 type FabricApiFile = {
@@ -98,7 +97,7 @@ function activateLoader(loader: string) {
       selectedLoaders.delete('OptiFabric')
       delete selected.OptiFabric
     }
-    if (!instanceNameEdited.value)
+    if (!instanceNameEdited.value && versionId.value)
       instanceName.value = instanceDefaultName(versionId.value, selected)
     return
   }
@@ -124,10 +123,13 @@ function chooseLoader(loader: string, version: string) {
   if (!selected.Fabric) selectedLoaders.delete('FabricApi')
   if (!selected.LegacyFabric) selectedLoaders.delete('LegacyFabricApi')
   if (!selected.OptiFine) selectedLoaders.delete('OptiFabric')
-  if (!instanceNameEdited.value) instanceName.value = instanceDefaultName(versionId.value, selected)
+  if (!instanceNameEdited.value && versionId.value)
+    instanceName.value = instanceDefaultName(versionId.value, selected)
   return true
 }
-const warnings = computed(() => installWarnings(selected, versionId.value))
+const warnings = computed(() =>
+  versionId.value ? installWarnings(selected, versionId.value) : [],
+)
 function loaderSummary(loader: string) {
   return (
     selected[loader] ||
@@ -153,7 +155,9 @@ const loaders = [
 const mainLoaderNames = ['Forge', 'Cleanroom', 'NeoForge', 'Fabric', 'LegacyFabric', 'LabyMod']
 const selectedLoaderNames = computed(() => loaders.filter((loader) => selectedLoaders.has(loader)))
 const visibleLoaders = computed(() =>
-  loaders.filter((loader) => loaderVisible(loader, versionId.value, selected)),
+  versionId.value
+    ? loaders.filter((loader) => loaderVisible(loader, versionId.value!, selected))
+    : [],
 )
 function loaderMessage(loader: string) {
   const plugin = plugins[loader]
@@ -182,10 +186,10 @@ const selectedCategoryIndex = computed(() =>
     categories.findIndex((category) => category.key === selectedCategory.value),
   ),
 )
-const versionQuery = ref('')
+const versionQuery = ref<string>()
 const visibleVersions = computed(() => {
   const list = versions.value?.[selectedCategory.value] || []
-  const query = versionQuery.value.trim().toLowerCase()
+  const query = versionQuery.value?.trim().toLowerCase()
   return query ? list.filter((version) => version.id.toLowerCase().includes(query)) : list
 })
 const selectedCategoryInfo = computed(
@@ -227,7 +231,7 @@ function choose(id: string, type: string) {
 }
 let request = 0
 async function loadFabricApi(id: string, current: number) {
-  plugins.FabricApi = { loading: true, versions: [], error: '' }
+  plugins.FabricApi = { loading: true, versions: [], error: null }
   try {
     if (!isTauri()) throw new Error(pclText('Proto.Desktop.Loaders'))
     const target = id
@@ -261,7 +265,7 @@ async function loadFabricApi(id: string, current: number) {
     }
     if (current !== request) return
     Object.assign(fabricApiFiles, files)
-    plugins.FabricApi = { loading: false, versions, error: '' }
+    plugins.FabricApi = { loading: false, versions, error: null }
     if (selectedLoaders.has('FabricApi') && selected.Fabric && !selected.FabricApi && versions[0])
       chooseLoader('FabricApi', versions[0].version)
   } catch (err) {
@@ -275,7 +279,7 @@ async function loadFabricApi(id: string, current: number) {
 }
 async function loadLoader(name: string, id: string, current: number) {
   if (name === 'FabricApi') return loadFabricApi(id, current)
-  plugins[name] = { loading: true, versions: [], error: '' }
+  plugins[name] = { loading: true, versions: [], error: null }
   try {
     if (!isTauri()) throw new Error(pclText('Proto.Desktop.Loaders'))
     const list = await invoke<McPluginReport[]>('get_plugin_versions', {
@@ -283,7 +287,7 @@ async function loadLoader(name: string, id: string, current: number) {
       mc_version: id,
     })
     if (current === request) {
-      plugins[name] = { loading: false, versions: list, error: '' }
+      plugins[name] = { loading: false, versions: list, error: null }
       if (selectedLoaders.has(name) && !selected[name] && list[0])
         chooseLoader(name, list[0].version)
       if (
@@ -329,14 +333,18 @@ async function install() {
     sideTip.show(pclText('Proto.NotImplemented.ModifyCore'))
     return
   }
+  const rawName = instanceName.value ?? ''
+  const name = rawName.trim()
   if (
-    !instanceName.value.trim() ||
-    /[\\/:*?"<>|\u0000-\u001f]/.test(instanceName.value) ||
-    ['.', '..'].includes(instanceName.value.trim())
+    !name ||
+    /[\\/:*?"<>|\u0000-\u001f]/.test(rawName) ||
+    ['.', '..'].includes(name)
   ) {
     sideTip.show(pclText('Proto.Instance.InvalidName'), 'warn')
     return
   }
+  const game = versionId.value
+  if (!game) return
   if (!isTauri()) {
     sideTip.show(pclText('Proto.Desktop.Download'), 'warn')
     return
@@ -356,8 +364,6 @@ async function install() {
   }
   installing.value = true
   try {
-    const game = versionId.value
-    const name = instanceName.value.trim()
     const loader: LoaderInstall | undefined = selected.Fabric
       ? {
           family: 'fabric',
@@ -385,32 +391,13 @@ async function install() {
     installing.value = false
   }
 }
+const floatButtonState = usePageFloatButton(
+  () => (props.modify ? FloatButtonType.ModifyInstance : FloatButtonType.DownloadGame),
+  install,
+  () => Boolean(versionId.value && !props.manual),
+)
 onMounted(() => {
   if (!versionId.value) void load()
-  watch(
-    versionId,
-    (id) => {
-      if (id && !props.manual) {
-        floatButtonState.action = install
-        setFloatButton(props.modify ? FloatButtonType.ModifyInstance : FloatButtonType.DownloadGame)
-        floatButtonState.visible = true
-      } else if (floatButtonState.action === install) {
-        floatButtonState.action = undefined
-        const hasTasks = useTaskManager().activeTaskCount > 0
-        if (hasTasks) setFloatButton(FloatButtonType.TaskManage)
-        floatButtonState.visible = hasTasks
-      }
-    },
-    { immediate: true },
-  )
-})
-onUnmounted(() => {
-  if (floatButtonState.action === install) {
-    floatButtonState.action = undefined
-    const hasTasks = useTaskManager().activeTaskCount > 0
-    if (hasTasks) setFloatButton(FloatButtonType.TaskManage)
-    floatButtonState.visible = hasTasks
-  }
 })
 watch(versionId, (id) => {
   if (!id && !versions.value) void load()
@@ -517,7 +504,7 @@ watch(versionId, (id) => {
               :model-value="instanceName"
               @update:model-value="
                 (value) => {
-                  instanceName = value || ''
+                  instanceName = value || undefined
                   instanceNameEdited = true
                 }
               "

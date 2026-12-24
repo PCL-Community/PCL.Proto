@@ -24,7 +24,7 @@ interface GameSession {
   lines: string[]
 }
 const sessions = ref<GameSession[]>([])
-const selectedId = ref('')
+const selectedId = ref<string>()
 const selected = computed(() => sessions.value.find((session) => session.id === selectedId.value))
 const options = computed(() =>
   sessions.value.map((session) => ({
@@ -44,7 +44,7 @@ async function refresh() {
     if (!mounted || current !== request) return
     sessions.value = result
     if (!result.some((session) => session.id === selectedId.value))
-      selectedId.value = result[0]?.id || ''
+      selectedId.value = result[0]?.id
   } catch (error) {
     if (mounted && current === request) console.warn('Cannot read game sessions', error)
   }
@@ -114,7 +114,7 @@ function exportText(value: string, filename: string) {
 }
 </script>
 <template>
-  <article class="subview pcl-page log-page">
+  <section class="pcl-page log-page">
     <PComboBox
       v-if="sessions.length"
       v-model="selectedId"
@@ -164,7 +164,7 @@ function exportText(value: string, filename: string) {
       </div></PCard
     >
     <small>{{ pclText('Proto.Session.BufferLimit') }}</small>
-  </article>
+  </section>
 </template>
 <style scoped>
 .log-page {

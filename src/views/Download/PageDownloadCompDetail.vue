@@ -25,6 +25,7 @@ import { pclFormatLocale, pclText } from '@/api/pclLocale'
 import sideTip from '@/composables/sideTip'
 import { useCompFavorites } from '@/stores/compFavorites'
 import { openExternal } from '@/util/externalLink'
+import { copyToClipboard } from '@/util/clipboard'
 import { datapackTargetFromQuery, saveResource } from '@/api/compDownload'
 const favorites = useCompFavorites()
 
@@ -37,10 +38,10 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const description = ref<string | null>(null)
 const descriptionError = ref<string | null>(null)
-const versionFilter = ref('')
-const requestedVersion = ref('')
-const requestedLoader = ref('')
-const loaderFilter = ref('')
+const versionFilter = ref<string>()
+const requestedVersion = ref<string>()
+const requestedLoader = ref<string>()
+const loaderFilter = ref<string>()
 const item = computed(
   () =>
     project.value && {
@@ -59,38 +60,40 @@ const isMod = computed(() => project.value?.project_type === 'mod')
 const groups = computed(() => {
   const normal = groupCompVersions(
     versions.value,
-    versionFilter.value,
-    loaderFilter.value,
+    versionFilter.value ?? '',
+    loaderFilter.value ?? '',
     isMod.value && loaders.value.length > 1,
     versionFilters.value.byDrop,
     versionFilters.value.foldOld,
   )
   const selected = selectedCompVersions(
     versions.value,
-    requestedVersion.value,
-    requestedLoader.value,
-    versionFilter.value,
-    loaderFilter.value,
+    requestedVersion.value ?? '',
+    requestedLoader.value ?? '',
+    versionFilter.value ?? '',
+    loaderFilter.value ?? '',
     versionFilters.value.byDrop,
     versionFilters.value.foldOld,
   )
   if (!selected.length) return normal
-  const loader = loaderNames[requestedLoader.value] || requestedLoader.value
+  const loader = requestedLoader.value
+    ? loaderNames[requestedLoader.value] || requestedLoader.value
+    : ''
   return [
     {
       key: 'selected',
       name: pclText('Download.Comp.Detail.SelectedVersion', [
         loader ? `${loader} ` : '',
-        requestedVersion.value,
+        requestedVersion.value ?? '',
       ]),
-      gameVersion: requestedVersion.value,
+      gameVersion: requestedVersion.value ?? '',
       versions: selected,
     },
     ...normal,
   ]
 })
 const sourceName = computed(() => (source.value === 'curseforge' ? 'CurseForge' : 'Modrinth'))
-const projectUrl = computed(() => (project.value ? compProjectUrl(project.value) : ''))
+const projectUrl = computed(() => (project.value ? compProjectUrl(project.value) : undefined))
 let request = 0
 onScopeDispose(() => {
   request++
@@ -125,33 +128,33 @@ async function load() {
     if (
       versionFilters.value.list.length >= 2 &&
       requestedVersion.value &&
-      files.some((file) => file.game_versions.includes(requestedVersion.value))
+      files.some((file) => file.game_versions.includes(requestedVersion.value!))
     )
       versionFilter.value = groupedVersionName(
         requestedVersion.value,
         versionFilters.value.byDrop,
         versionFilters.value.foldOld,
       )
-    else versionFilter.value = ''
+    else versionFilter.value = undefined
     loaderFilter.value =
       versionFilters.value.list.length >= 2 &&
       isMod.value &&
+      requestedLoader.value &&
       loaders.value.includes(requestedLoader.value)
         ? requestedLoader.value
-        : ''
+        : undefined
   } catch (err) {
     if (current === request) error.value = pclText('Proto.Error.Resource', [String(err)])
   } finally {
     if (current === request) loading.value = false
   }
 }
-async function copy(value: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    sideTip.show(pclText('Common.Hint.Copied'), 'success')
-  } catch {
-    sideTip.show(pclText('Proto.Clipboard.Unavailable'), 'warn')
-  }
+async function copy(value: string | undefined) {
+  await copyToClipboard(
+    value,
+    pclText('Common.Hint.Copied'),
+    pclText('Proto.Clipboard.Unavailable'),
+  )
 }
 async function download(file: IVersion['files'][number], version: IVersion, saveOnly = false) {
   if (!project.value) return
@@ -172,10 +175,13 @@ async function download(file: IVersion['files'][number], version: IVersion, save
 watch(
   () => [route.query.id, route.query.version, route.query.loader],
   () => {
-    requestedVersion.value = route.query.version === 'all' ? '' : String(route.query.version || '')
-    requestedLoader.value = String(route.query.loader || '')
-    versionFilter.value = ''
-    loaderFilter.value = ''
+    requestedVersion.value =
+      route.query.version === 'all' || !route.query.version
+        ? undefined
+        : String(route.query.version)
+    requestedLoader.value = route.query.loader ? String(route.query.loader) : undefined
+    versionFilter.value = undefined
+    loaderFilter.value = undefined
     void load()
   },
   { immediate: true },
@@ -271,7 +277,7 @@ watch(
                   type="button"
                   class="pcl-chip"
                   :class="{ active: !versionFilter }"
-                  @click="versionFilter = ''"
+                  @click="versionFilter = undefined"
                 >
                   {{ pclText('Common.Option.All') }}
                 </button>
@@ -292,7 +298,7 @@ watch(
                   type="button"
                   class="pcl-chip"
                   :class="{ active: !loaderFilter }"
-                  @click="loaderFilter = ''"
+                  @click="loaderFilter = undefined"
                 >
                   {{ pclText('Common.Option.All') }}
                 </button>

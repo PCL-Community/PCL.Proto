@@ -3,6 +3,7 @@ import { pclText } from '@/api/pclLocale'
 import PButton from '@/components/widget/PButton.vue'
 import PIconTextButton from '@/components/widget/PIconTextButton.vue'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import { computed } from 'vue'
 import { resourceUrl, useInstanceResources } from '@/composables/useInstanceResources'
 import { openInstancePath } from '@/api/instanceResources'
@@ -51,7 +52,7 @@ async function openScreenshot(id: string) {
       :loading-text="pclText('Instance.Saves.Status.Refreshing')"
     />
     <PHint v-else-if="resources.error.value" severity="error">{{ resources.error.value }}</PHint>
-    <div v-else-if="screenshots.length" class="screenshots-content">
+    <template v-else-if="screenshots.length">
       <PCard :title="pclText('Instance.Screenshot.QuickActions')"
         ><div class="screenshot-actions">
           <PButton type="tint" @click="resources.openFolder()">{{
@@ -85,32 +86,22 @@ async function openScreenshot(id: string) {
           </div>
         </PCard>
       </div>
-    </div>
-    <PCard v-else class="pcl-empty-state-card" hide-title>
-      <div class="pcl-empty-state">
-        <span class="pcl-empty-state-title pcl-text">{{
-          pclText('Instance.Screenshot.Empty.Title')
-        }}</span>
-        <div class="pcl-divider" />
-        <span class="pcl-empty-state-message pcl-text">{{
-          pclText('Instance.Screenshot.Empty.Message')
-        }}</span>
-        <div class="pcl-empty-state-actions">
-          <PButton type="tint" @click="resources.openFolder()">{{
-            pclText('Instance.Screenshot.OpenFolder')
-          }}</PButton>
-        </div>
-      </div>
-    </PCard>
+    </template>
+    <PEmptyState
+      v-else
+      :title="pclText('Instance.Screenshot.Empty.Title')"
+      :message="pclText('Instance.Screenshot.Empty.Message')"
+    >
+      <template #actions>
+        <PButton type="tint" @click="resources.openFolder()">{{
+          pclText('Instance.Screenshot.OpenFolder')
+        }}</PButton>
+      </template>
+    </PEmptyState>
   </div>
 </template>
 
 <style scoped>
-.screenshots-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .screenshot-actions {
   padding: 0 25px 20px;
 }

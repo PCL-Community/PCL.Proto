@@ -20,9 +20,6 @@ coverage
 # package-lock.json
 # bun.lock
 
-/cypress/videos/
-/cypress/screenshots/
-
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -38,5 +35,6 @@ target
 sweep.timestamp
 
 # Agent 工作目录与按日期生成的审计/报告目录，不入库
+.agents/
 .trae*/
 /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/

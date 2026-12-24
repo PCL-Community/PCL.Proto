@@ -2,7 +2,9 @@
 const iconsDir = 'src-tauri/icons'
 let hasIcons
 try {
-  hasIcons = !new Bun.Glob('*').scanSync({ cwd: iconsDir }).next().done
+  hasIcons = Array.from(new Bun.Glob('*').scanSync({ cwd: iconsDir })).some(
+    (name) => !name.startsWith('.'),
+  )
 } catch (error) {
   if (error.code !== 'ENOENT') throw error
   hasIcons = false

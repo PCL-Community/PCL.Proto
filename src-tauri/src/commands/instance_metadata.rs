@@ -4,7 +4,6 @@ use crate::config::{
     manager::ConfigManager,
     states::AppState,
 };
-use base64::{Engine, engine::general_purpose};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -100,33 +99,7 @@ pub async fn set_instance_metadata(
     .map_err(|error| error.to_string())?
 }
 
-fn image_data(path: &Path) -> Result<String, String> {
-    use std::io::Read;
-    let mut data = Vec::new();
-    std::fs::File::open(path)
-        .map_err(|e| e.to_string())?
-        .take(10 * 1024 * 1024 + 1)
-        .read_to_end(&mut data)
-        .map_err(|e| e.to_string())?;
-    if data.len() > 10 * 1024 * 1024 {
-        return Err("Instance icon exceeds 10 MiB".into());
-    }
-    let mime = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else if data.starts_with(b"\xff\xd8\xff") {
-        "image/jpeg"
-    } else if data.starts_with(b"GIF8") {
-        "image/gif"
-    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
-        "image/webp"
-    } else {
-        return Err("Unsupported instance icon format".into());
-    };
-    Ok(format!(
-        "data:{mime};base64,{}",
-        general_purpose::STANDARD.encode(data)
-    ))
-}
+const MAX_ICON_BYTES: u64 = 10 * 1024 * 1024;
 
 #[tauri::command]
 pub async fn get_instance_custom_icon(instance_directory: PathBuf) -> Result<String, String> {
@@ -154,7 +127,7 @@ pub async fn get_instance_custom_icon(instance_directory: PathBuf) -> Result<Str
         if !path.starts_with(root) {
             return Err("Instance icon is outside instance directory".into());
         }
-        image_data(&path)
+        super::read_image_data_url(&path, MAX_ICON_BYTES, "Instance icon")
     })
     .await
     .map_err(|error| error.to_string())?
@@ -176,18 +149,10 @@ pub async fn select_instance_custom_icon(
             return Ok(None);
         };
         let selected = selected.into_path().map_err(|e| e.to_string())?;
-        image_data(&selected)?;
+        super::read_image_data_url(&selected, MAX_ICON_BYTES, "Instance icon")?;
         ConfigManager::instance().update_instance(&instance_directory, |config| {
             // 原子替换图片，随后更新同一份 CE 配置。
-            let directory = instance_directory.join("PCL");
-            std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-            let mut image =
-                tempfile::NamedTempFile::new_in(&directory).map_err(|e| e.to_string())?;
-            let mut input = std::fs::File::open(&selected).map_err(|e| e.to_string())?;
-            std::io::copy(&mut input, &mut image).map_err(|e| e.to_string())?;
-            image
-                .persist(directory.join("Logo.png"))
-                .map_err(|e| e.to_string())?;
+            super::atomic_copy_file(&selected, &instance_directory.join("PCL").join("Logo.png"))?;
             config.set("Logo", "PCL\\Logo.png")?;
             config.set("LogoCustom", true)?;
             config.metadata().map(Some)

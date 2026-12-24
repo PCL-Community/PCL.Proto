@@ -26,14 +26,6 @@ a,
   transform: scale(0.9);
 }
 
-.subview {
-  padding: 23px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  overflow-y: auto;
-}
-
 :root {
   user-select: none;
   -webkit-user-select: none;

@@ -29,9 +29,6 @@ pub enum McApiError {
     #[error("Invalid Minecraft metadata: {0}")]
     InvalidMetadata(String),
 
-    #[error("API key for {0} is not configured")]
-    MissingApiKey(&'static str),
-
     #[error("Version not found: {0}")]
     VersionNotFound(String),
 
@@ -366,7 +363,22 @@ impl MinecraftApiClient {
     }
 
     fn cache_store<T: Serialize>(&self, url: &str, at: Instant, data: &T) {
+        const MAX_CACHE_ENTRIES: usize = 256;
         if let Ok(value) = serde_json::to_value(data) {
+            if self.cache.len() >= MAX_CACHE_ENTRIES {
+                let ttl = self.ttl;
+                self.cache
+                    .retain(|_, (stored_at, _)| at.saturating_duration_since(*stored_at) < ttl);
+                if self.cache.len() >= MAX_CACHE_ENTRIES
+                    && let Some(oldest) = self
+                        .cache
+                        .iter()
+                        .min_by_key(|entry| entry.value().0)
+                        .map(|entry| entry.key().clone())
+                {
+                    self.cache.remove(&oldest);
+                }
+            }
             self.cache.insert(url.to_string(), (at, value));
         }
     }

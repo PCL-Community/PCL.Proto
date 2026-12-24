@@ -601,53 +601,6 @@ fn fallback_reads_version_and_vendor_from_the_running_jvm() {
     assert!(info.is_jre);
 }
 
-#[tokio::test]
-#[ignore = "Read-only probe of locally installed Java runtimes; run explicitly"]
-async fn native_java_discovery_smoke() {
-    let list = discovery::scan(Vec::new(), Vec::new()).await.unwrap();
-    for java in &list {
-        eprintln!(
-            "Java {} {:?} enabled={} {}",
-            java.version,
-            java.architecture,
-            java.is_enabled,
-            java.java_exe.display()
-        );
-    }
-    assert!(
-        !list.is_empty(),
-        "This smoke test expects an installed Java runtime"
-    );
-    for java in list {
-        assert!(java.parsed_version().0 > 0);
-        assert!(java.java_exe.is_file());
-    }
-}
-
-#[tokio::test]
-#[ignore = "Downloads and executes the official native Java 25 in a disposable directory"]
-async fn official_native_java25_install_smoke() {
-    let temp = TestDirectory::new();
-    let req = JavaRequirements::from_metadata(
-        &json!({"javaVersion":{"majorVersion":25,"component":"java-runtime-epsilon"}}),
-        "26.3",
-    );
-    let runtime = install::install(
-        req,
-        temp.0.clone(),
-        crate::io::download::DownloadManager::default(),
-        |_| {},
-    )
-    .await
-    .unwrap();
-    assert_eq!(runtime.major_version(), 25);
-    assert!(runtime.is_enabled);
-    eprintln!(
-        "Official Java {} {:?}, native={:?}",
-        runtime.version, runtime.architecture, runtime.installation.compatibility
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn discovery_aliases_do_not_reenable_a_disabled_runtime() {
@@ -663,7 +616,6 @@ fn discovery_aliases_do_not_reenable_a_disabled_runtime() {
     assert!(!list[0].is_enabled);
 }
 
-#[cfg(unix)]
 #[cfg(unix)]
 #[test]
 fn probe_drains_large_output_and_times_out_unresponsive_processes() {

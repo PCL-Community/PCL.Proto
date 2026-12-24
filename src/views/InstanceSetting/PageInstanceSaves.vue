@@ -2,6 +2,7 @@
 import { pclFormatLocale, pclText } from '@/api/pclLocale'
 import PButton from '@/components/widget/PButton.vue'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import PListItem from '@/components/widget/PListItem.vue'
@@ -22,7 +23,7 @@ const router = useRouter()
 const instance = useSelectedInstance()
 const launchState = useLaunchState()
 const sort = ref('name')
-const query = ref('')
+const query = ref<string>()
 
 function chooseSort(event: MouseEvent) {
   void popupNativeMenu(event.currentTarget as Element, [
@@ -69,11 +70,12 @@ const saves = computed(() =>
     icon: resourceUrl(entry.token),
   })),
 )
-const matching = computed(() =>
-  saves.value.filter((save) =>
-    `${save.name} ${save.description || ''}`.toLowerCase().includes(query.value.toLowerCase()),
-  ),
-)
+const matching = computed(() => {
+  const needle = query.value?.toLowerCase() ?? ''
+  return saves.value.filter((save) =>
+    `${save.name} ${save.description || ''}`.toLowerCase().includes(needle),
+  )
+})
 const savesSorted = computed(() =>
   sort.value === 'name'
     ? [...matching.value].sort((a, b) => a.name.localeCompare(b.name))
@@ -127,7 +129,7 @@ async function quickPlay(name: string) {
       :loading-text="pclText('Instance.Saves.Status.Refreshing')"
     />
     <PHint v-else-if="resources.error.value" severity="error">{{ resources.error.value }}</PHint>
-    <div v-else-if="saves.length" class="saves-list">
+    <template v-else-if="saves.length">
       <PSearchBox v-model="query" :placeholder="pclText('Instance.Saves.SearchHint')" />
       <PCard :title="pclText('Instance.Saves.QuickActions')"
         ><div class="saves-actions">
@@ -225,45 +227,35 @@ async function quickPlay(name: string) {
             </template>
           </PListItem></div
       ></PCard>
-    </div>
-    <PCard v-else class="pcl-empty-state-card" hide-title>
-      <div class="pcl-empty-state">
-        <span class="pcl-empty-state-title pcl-text">{{
-          pclText('Instance.Saves.Empty.Title')
-        }}</span>
-        <div class="pcl-divider" />
-        <span class="pcl-empty-state-message pcl-text">{{
-          pclText('Instance.Saves.Empty.Message')
-        }}</span>
-        <div class="pcl-empty-state-actions">
-          <PButton @click="resources.openFolder()" type="tint">{{
-            pclText('Instance.Saves.OpenFolder')
-          }}</PButton>
-          <PButton
-            @click="
-              () =>
-                router.push({
-                  path: '/download/world',
-                  query: { instance: 'selected' },
-                })
-            "
-            >{{ pclText('Instance.Resource.DownloadNew') }}</PButton
-          >
-          <PButton @click="resources.importFiles()">{{
-            pclText('Instance.Resource.InstallFromFiles')
-          }}</PButton>
-        </div>
-      </div>
-    </PCard>
+    </template>
+    <PEmptyState
+      v-else
+      :title="pclText('Instance.Saves.Empty.Title')"
+      :message="pclText('Instance.Saves.Empty.Message')"
+    >
+      <template #actions>
+        <PButton @click="resources.openFolder()" type="tint">{{
+          pclText('Instance.Saves.OpenFolder')
+        }}</PButton>
+        <PButton
+          @click="
+            () =>
+              router.push({
+                path: '/download/world',
+                query: { instance: 'selected' },
+              })
+          "
+          >{{ pclText('Instance.Resource.DownloadNew') }}</PButton
+        >
+        <PButton @click="resources.importFiles()">{{
+          pclText('Instance.Resource.InstallFromFiles')
+        }}</PButton>
+      </template>
+    </PEmptyState>
   </div>
 </template>
 
 <style scoped>
-.saves-list {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
 .saves-actions {
   display: flex;
   flex-wrap: wrap;

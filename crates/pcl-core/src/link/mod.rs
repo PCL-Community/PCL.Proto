@@ -2,6 +2,8 @@
 pub mod discovery;
 pub mod mcping;
 #[cfg(feature = "link")]
+pub mod runtime;
+#[cfg(feature = "link")]
 pub mod scaffolding;
 
 #[cfg(feature = "link")]

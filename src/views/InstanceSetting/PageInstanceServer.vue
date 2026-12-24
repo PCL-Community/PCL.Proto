@@ -11,6 +11,7 @@ import { useRouter } from 'vue-router'
 import type { MCPingResult, ExtraItem } from '@/types/mcPing'
 import PButton from '@/components/widget/PButton.vue'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import PLoading from '@/components/widget/PLoading.vue'
 import ServerCard from '@/components/widget/ServerCard.vue'
 
@@ -25,7 +26,7 @@ type DisplayServer = ServerEntry & {
   queryId: number
 }
 const servers = ref<DisplayServer[]>([])
-const revision = ref('')
+const revision = ref<string | null>(null)
 const loading = ref(false)
 const busy = ref(false)
 const loadError = ref<string | null>(null)
@@ -48,7 +49,7 @@ function iconUrl(icon: string | null | undefined) {
 async function ping(server: DisplayServer, current: number) {
   const queryId = ++server.queryId
   server.motd = pclText('Instance.Server.Card.ConnectingDots')
-  server.players = ''
+  server.players = undefined
   server.latency = undefined
   try {
     const [result, latency] = await invoke<[MCPingResult, number]>('server_query', {
@@ -82,7 +83,7 @@ async function refresh() {
   const current = ++generation
   const directory = instance.instance_info?.directory
   servers.value = []
-  revision.value = ''
+  revision.value = null
   loadError.value = null
   loading.value = false
   if (!directory || !isTauri()) return
@@ -101,18 +102,13 @@ async function refresh() {
   }
 }
 
-async function input(prompt: string, initial: string) {
-  const answer = await modal.open({
+async function input(promptText: string, initial?: string) {
+  const value = await modal.prompt({
     title: pclText('Instance.Server.EditTitle'),
-    content: prompt,
-    showInput: true,
+    content: promptText,
     defaultInputText: initial,
-    buttons: [
-      { content: pclText('Common.Action.Confirm'), operation: () => modal.close(true) },
-      { content: pclText('Common.Action.Cancel'), operation: () => modal.close(false) },
-    ],
   })
-  return answer.confirmed ? answer.input?.trim() || '' : null
+  return value?.trim() || null
 }
 
 async function save(change: ServerChange, directory: string, expected: string) {
@@ -147,7 +143,7 @@ async function edit(index?: number) {
     server?.name || pclText('Instance.Server.DefaultName'),
   )
   if (!name) return
-  const address = await input(pclText('Instance.Server.AddressPrompt'), server?.address || '')
+  const address = await input(pclText('Instance.Server.AddressPrompt'), server?.address)
   if (!address) return
   await save(
     index == null ? { action: 'add', name, address } : { action: 'edit', index, name, address },
@@ -159,21 +155,15 @@ async function edit(index?: number) {
 async function remove(index: number) {
   const directory = instance.instance_info?.directory
   const server = servers.value[index]
-  if (!directory || !server || busy.value) return
+  if (!directory || !server || busy.value || !revision.value) return
   const expected = revision.value
-  const answer = await modal.open({
+  const confirmed = await modal.confirm({
     title: pclText('Instance.Server.Card.RemoveConfirmTitle'),
     content: pclText('Instance.Server.Card.RemoveConfirmMessage', [server.name, server.address]),
-    buttons: [
-      {
-        type: 'warn',
-        content: pclText('Instance.Server.Card.Remove'),
-        operation: () => modal.close(true),
-      },
-      { content: pclText('Common.Action.Cancel'), operation: () => modal.close(false) },
-    ],
+    confirmText: pclText('Instance.Server.Card.Remove'),
+    confirmType: 'warn',
   })
-  if (answer.confirmed) await save({ action: 'remove', index }, directory, expected)
+  if (confirmed) await save({ action: 'remove', index }, directory, expected)
 }
 
 async function connect(server: DisplayServer) {
@@ -235,23 +225,20 @@ onUnmounted(() => {
         @remove="remove(index)"
       />
     </template>
-    <PCard v-else class="pcl-empty-state-card" hide-title>
-      <div class="pcl-empty-state">
-        <h2 class="pcl-empty-state-title pcl-text">{{ pclText('Instance.Server.Empty.Title') }}</h2>
-        <div class="pcl-divider" />
-        <p class="pcl-empty-state-message pcl-text">
-          {{ pclText('Instance.Server.Empty.Message') }}
-        </p>
-        <div class="pcl-empty-state-actions">
-          <PButton type="tint" @click="refresh">{{
-            pclText('Instance.Server.RefreshInfo')
-          }}</PButton>
-          <PButton :disabled="busy || !revision" @click="() => edit()">{{
-            pclText('Instance.Server.AddServer')
-          }}</PButton>
-        </div>
-      </div>
-    </PCard>
+    <PEmptyState
+      v-else
+      :title="pclText('Instance.Server.Empty.Title')"
+      :message="pclText('Instance.Server.Empty.Message')"
+    >
+      <template #actions>
+        <PButton type="tint" @click="refresh">{{
+          pclText('Instance.Server.RefreshInfo')
+        }}</PButton>
+        <PButton :disabled="busy || !revision" @click="() => edit()">{{
+          pclText('Instance.Server.AddServer')
+        }}</PButton>
+      </template>
+    </PEmptyState>
   </div>
 </template>
 

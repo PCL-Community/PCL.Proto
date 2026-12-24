@@ -18,8 +18,8 @@ embedded-resources = []
 community = []
 # 微软 OAuth / Xbox / Minecraft 登录；Client ID 由调用方提供。
 microsoft = []
-# 联机（Terracotta）桥接；宿主应用按需打开。
-link = ["dep:terracotta", "dep:local-ip-address", "dep:socket2"]
+# 联机（Terracotta）桥接与运行时探测；宿主应用按需打开。
+link = ["dep:terracotta", "dep:local-ip-address", "dep:socket2", "dep:pnet_datalink", "dep:winreg"]
 
 [dependencies]
 serde = { workspace = true, features = ["derive", "rc"] }
@@ -71,7 +71,18 @@ local-ip-address = { version = "0.6.13", optional = true }
 socket2 = { version = "0.6.5", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_System_Threading"] }
+pnet_datalink = { version = "0.35.0", optional = true }
+winreg = { version = "0.56", optional = true }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Security_Cryptography",
+    "Win32_Security_WinTrust",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

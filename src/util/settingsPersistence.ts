@@ -19,7 +19,7 @@ export function createSettingsPersistence<Settings>(
     const settings = drafts.get(directory)?.settings ?? (await load(directory))
     return {
       settings: structuredClone(drafts.get(directory)?.settings ?? settings),
-      error: errors.get(directory) || '',
+      error: errors.get(directory) ?? null,
       dirty: drafts.has(directory),
     }
   }

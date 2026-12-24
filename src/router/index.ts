@@ -8,13 +8,10 @@ import JavaManage from '@/views/Setup/PageSetupJava.vue'
 import InstanceSelect from '@/views/InstanceSelect/PageSelectLeft.vue'
 import InstanceSelectSubView from '@/views/InstanceSelect/PageSelectRight.vue'
 import InstanceSetting from '@/views/InstanceSetting/PageInstanceLeft'
-// import { useSelectedInstance } from '@/stores/gameLaunch'
-import ResouceVersions from '@/views/Download/PageDownloadCompDetail.vue'
-import Dowloading from '@/views/Download/PageSpeed.vue'
-import GameDownloadInner from '@/views/Download/PageDownloadInstall.vue'
+import ResourceVersions from '@/views/Download/PageDownloadCompDetail.vue'
+import Downloading from '@/views/Download/PageSpeed.vue'
 import GameDownload from '@/views/Download/PageDownloadInstall.vue'
 
-// const selectedInstance = useSelectedInstance()
 const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
@@ -45,7 +42,7 @@ const router = createRouter({
         },
         {
           path: 'client',
-          component: () => import('@/views/Download/PageDownloadInstall.vue'),
+          component: GameDownload,
           props: { manual: true },
         },
         {
@@ -103,7 +100,7 @@ const router = createRouter({
             },
             {
               path: 'inner',
-              component: GameDownloadInner,
+              component: GameDownload,
             },
           ],
         },
@@ -269,7 +266,8 @@ const router = createRouter({
         },
         {
           path: 'modify',
-          component: () => import('@/views/InstanceSetting/PageInstanceInstall.vue'),
+          component: GameDownload,
+          props: { modify: true },
         },
         {
           path: 'export',
@@ -313,7 +311,7 @@ const router = createRouter({
     {
       path: '/resource',
       name: 'resource',
-      component: ResouceVersions,
+      component: ResourceVersions,
       meta: { isSubPage: true, title: 'Proto.Title.ResourceDownload', fullPage: true },
     },
     {
@@ -325,7 +323,7 @@ const router = createRouter({
     {
       path: '/downloading',
       name: 'downloading',
-      component: Dowloading,
+      component: Downloading,
       meta: { fullPage: false, isSubPage: true, title: 'Main.Title.TaskManager' },
     },
   ],

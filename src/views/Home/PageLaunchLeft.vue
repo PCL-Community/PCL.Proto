@@ -62,14 +62,14 @@ const authRegister = ref<string | undefined>()
 const authName = ref<string | undefined>()
 const { preparing, launching, downloadSpeed, leavingLaunch } = storeToRefs(launchState)
 /** 本次启动随机选中的「你知道吗」，启动耗时达到阈值后才会抽取。 */
-const launchHint = ref('')
+const launchHint = ref<string>()
 /** 启动很快时不打扰用户，只有确实等了一会儿才显示提示。 */
 const HINT_DELAY_MS = 3000
 let hintTimer: ReturnType<typeof setTimeout> | undefined
 function cancelLaunchHint() {
   clearTimeout(hintTimer)
   hintTimer = undefined
-  launchHint.value = ''
+  launchHint.value = undefined
 }
 function scheduleLaunchHint(id: number) {
   cancelLaunchHint()

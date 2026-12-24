@@ -13,6 +13,7 @@ import { useSelectedInstance } from '@/stores/gameLaunch'
 import { openExternal } from '@/util/externalLink'
 import sideTip from '@/composables/sideTip'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import PComboBox from '@/components/widget/PComboBox.vue'
 import PCheckBox from '@/components/widget/PCheckBox.vue'
 import PHint from '@/components/widget/PHint.vue'
@@ -241,12 +242,7 @@ function openSeedMap() {
         </div>
       </PCard>
     </template>
-    <PCard v-else class="pcl-empty-state-card" hide-title>
-      <div class="pcl-empty-state">
-        <h2 class="pcl-empty-state-title">{{ pclText('Proto.Empty.SaveInfo') }}</h2>
-        <div class="pcl-divider" />
-      </div>
-    </PCard>
+    <PEmptyState v-else :title="pclText('Proto.Empty.SaveInfo')" />
   </div>
 </template>
 

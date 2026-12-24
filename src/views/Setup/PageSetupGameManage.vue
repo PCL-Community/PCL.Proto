@@ -81,10 +81,8 @@ onScopeDispose(() => {
       @retry="ready ? applyDownloadSettings() : loadDownloadSettings()"
     />
 
-    <PCard :title="pclText('Setup.GameManage.Source.Title')">
-      <div class="pcl-card-body">
-        <div class="settings-grid">
-          <SetupItem :label="pclText('Setup.GameManage.Source.File')" v-slot="{ id }">
+    <PCard :title="pclText('Setup.GameManage.Source.Title')" body-layout="grid">
+      <SetupItem :label="pclText('Setup.GameManage.Source.File')" v-slot="{ id }">
             <PComboBox
               :input-id="id"
               :disabled="!ready"
@@ -189,13 +187,9 @@ onScopeDispose(() => {
               />
             </div>
           </SetupItem>
-        </div>
-      </div>
     </PCard>
-    <PCard :title="pclText('Setup.GameManage.Community.Title')">
-      <div class="pcl-card-body">
-        <div class="settings-grid">
-          <SetupItem :label="pclText('Setup.GameManage.Community.Source')" v-slot="{ id }">
+    <PCard :title="pclText('Setup.GameManage.Community.Title')" body-layout="grid">
+      <SetupItem :label="pclText('Setup.GameManage.Community.Source')" v-slot="{ id }">
             <PComboBox
               :input-id="id"
               :disabled="!ready"
@@ -244,8 +238,6 @@ onScopeDispose(() => {
               v-model="values.CheckDownloadAutoInstallDependencies"
             />
           </div>
-        </div>
-      </div>
     </PCard>
     <PCard :title="pclText('Setup.GameManage.Accessibility.Title')">
       <div class="pcl-card-body settings-grid settings-check-grid">

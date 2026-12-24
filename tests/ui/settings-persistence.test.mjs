@@ -99,12 +99,12 @@ const retryable = createSettingsPersistence(
     return settings
   },
 )
-const displayedError = computed(() => retryable.errors.get(null) || '')
+const displayedError = computed(() => retryable.errors.get(null) ?? null)
 const failure = assert.rejects(retryable.write({ value: 4 }), /disk full/)
 await failureStarted.promise
 failureRelease.resolve()
 await failure
-assert.match(displayedError.value, /disk full/)
+assert.match(displayedError.value ?? '', /disk full/)
 const retained = await retryable.read()
 assert.equal(retained.settings.value, 4)
 assert.equal(retained.dirty, true)
@@ -112,7 +112,7 @@ retained.settings.value = 999
 assert.equal((await retryable.read()).settings.value, 4)
 shouldFail = false
 await retryable.save()
-assert.equal(displayedError.value, '')
+assert.equal(displayedError.value, null)
 assert.equal((await retryable.read()).dirty, false)
 
 // Older completions cannot discard a newer draft or attach an outdated error.
@@ -134,7 +134,7 @@ for (const reject of [false, true]) {
   if (reject) release.reject(new Error('old failure'))
   else release.resolve()
   await settled
-  assert.deepEqual(await storage.read(), { settings: { value: 6 }, error: '', dirty: true })
+  assert.deepEqual(await storage.read(), { settings: { value: 6 }, error: null, dirty: true })
 }
 
 // A draft entered during an outstanding backend read takes precedence.
@@ -248,6 +248,7 @@ try {
     if (descriptor) Object.defineProperty(globalThis, key, descriptor)
     else delete globalThis[key]
   }
+  await fs.rm(outfile, { force: true })
 }
 console.log(
   'Settings queues, isolated scopes, drafts, failures, retries and remounted editors passed.',

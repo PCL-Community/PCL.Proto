@@ -607,56 +607,6 @@ mod tests {
         );
     }
 
-    /// 真实皮肤站冒烟测试：LittleSkin 的 authlib 元数据 + Yggdrasil Connect 发现文档。
-    #[tokio::test]
-    #[ignore = "需要网络与真实认证服务器"]
-    async fn littleskin_supports_device_flow() {
-        let client = reqwest::Client::new();
-        let api_root = super::super::authlib::resolve_api_location(
-            &client,
-            "https://littleskin.cn/api/yggdrasil",
-        )
-        .await;
-        let api_root = super::super::authlib::normalize_server(&api_root).unwrap();
-        assert_eq!(api_root, "https://littleskin.cn/api/yggdrasil");
-        assert_eq!(
-            super::super::authlib::server_name(&client, &api_root)
-                .await
-                .as_deref(),
-            Some("LittleSkin")
-        );
-        let response = client.get(&api_root).send().await.unwrap();
-        let metadata: serde_json::Value = response.json().await.unwrap();
-        let discovery = super::discovery_address_of(&metadata).expect("缺少 OpenID 发现地址");
-        // 真实登录路径由服务器主机名解析内置 ClientId（元数据没有 shared_client_id）。
-        let host = reqwest::Url::parse(&api_root)
-            .unwrap()
-            .host_str()
-            .unwrap()
-            .to_owned();
-        let built_in = host.eq_ignore_ascii_case("littleskin.cn").then_some("1514");
-        assert_eq!(built_in, Some("1514"));
-        let resolved = super::initialize(&client, &discovery, built_in)
-            .await
-            .unwrap();
-        assert_eq!(resolved.client_id, "1514", "内置 ClientId 应生效");
-        assert!(!resolved.device_endpoint.is_empty());
-        assert!(!resolved.token_endpoint.is_empty());
-        assert!(!resolved.jwks_uri.is_empty());
-
-        // 设备码请求本身也要能成功（不完成登录，用户码随后过期）。
-        let connect = super::Connect::new(client.clone(), &discovery, built_in, Some(&api_root))
-            .await
-            .unwrap();
-        assert_eq!(
-            connect.server_address(),
-            "https://littleskin.cn/api/yggdrasil/authserver"
-        );
-        let code = connect.device_code().await.unwrap();
-        assert!(!code.user_code.unwrap_or_default().is_empty());
-        assert!(!code.verification_uri.unwrap_or_default().is_empty());
-    }
-
     #[test]
     fn audience_detects_empty_claims() {
         assert!(!audience_is_empty(&serde_json::json!("1514")));

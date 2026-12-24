@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PListItem from '@/components/widget/PListItem.vue'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import PLoading from '@/components/widget/PLoading.vue'
 import PSearchBox from '@/components/widget/PSearchBox.vue'
 import PHint from '@/components/widget/PHint.vue'
@@ -31,7 +32,7 @@ const instances = ref<GameInstance[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const selecting = ref(false)
-const query = ref('')
+const query = ref<string>()
 const { favorites, toggleFavorite: toggleFavoritePath } = useInstanceFavorites()
 async function toggleFavorite(item: GameInstance) {
   try {
@@ -40,15 +41,16 @@ async function toggleFavorite(item: GameInstance) {
     sideTip.show(String(error), 'warn')
   }
 }
-const filtered = computed(() =>
-  instances.value.filter((item) =>
+const filtered = computed(() => {
+  const needle = query.value?.trim().toLowerCase() ?? ''
+  return instances.value.filter((item) =>
     `${item.name} ${item.version} ${Object.entries(item.pluginsVersion || {})
       .map(([key, version]) => `${pluginShowText[key as pluginType] || key} ${key} ${version}`)
       .join(' ')}`
       .toLowerCase()
-      .includes(query.value.trim().toLowerCase()),
-  ),
-)
+      .includes(needle),
+  )
+})
 function loader(item: GameInstance) {
   return instanceLoader(item.pluginsVersion || {})
 }
@@ -236,7 +238,7 @@ async function folderAction(item: GameInstance, remove: boolean) {
 watch(
   () => route.params.repository,
   () => {
-    query.value = ''
+    query.value = undefined
     void load()
   },
   { immediate: true },
@@ -259,23 +261,22 @@ watch(
         pclText('Launch.Homepage.LoadFailed.Retry')
       }}</PButton></PHint
     >
-    <PCard v-else-if="!instances.length" hide-title class="empty-card"
-      ><div class="empty-content">
-        <h2>{{ pclText('Select.Instance.Empty.Title') }}</h2>
-        <hr />
-        <p>{{ pclText('Select.Instance.Empty.Message') }}</p>
+    <PEmptyState
+      v-else-if="!instances.length"
+      :title="pclText('Select.Instance.Empty.Title')"
+      :message="pclText('Select.Instance.Empty.Message')"
+    >
+      <template #actions>
         <PButton type="tint" @click="() => router.push('/download/game')">{{
           pclText('Select.Instance.Empty.Download')
         }}</PButton>
-      </div></PCard
-    >
-    <PCard v-else-if="!filtered.length" hide-title class="empty-card"
-      ><div class="empty-content">
-        <h2>{{ pclText('Select.Instance.EmptySearch.Title') }}</h2>
-        <hr />
-        <p>{{ pclText('Select.Instance.Search.NoResult', [query]) }}</p>
-      </div></PCard
-    >
+      </template>
+    </PEmptyState>
+    <PEmptyState
+      v-else-if="!filtered.length"
+      :title="pclText('Select.Instance.EmptySearch.Title')"
+      :message="pclText('Select.Instance.Search.NoResult', [query ?? ''])"
+    />
     <template v-else
       ><PCard
         v-for="group in groups"

@@ -3,6 +3,7 @@ import { showUnavailable } from '@/util/showUnavailable'
 import { computed, ref } from 'vue'
 import PCard from '@/components/widget/PCard.vue'
 import PComboBox from '@/components/widget/PComboBox.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import PSearchBox from '@/components/widget/PSearchBox.vue'
 import PSelectionToolbar from '@/components/widget/PSelectionToolbar.vue'
 import PCompItem from '@/components/widget/PCompItem.vue'
@@ -13,8 +14,9 @@ import PCheckBox from '@/components/widget/PCheckBox.vue'
 import sideTip from '@/composables/sideTip'
 import { useCompFavorites } from '@/stores/compFavorites'
 import { pclText } from '@/api/pclLocale'
+import { copyToClipboard } from '@/util/clipboard'
 const favorites = useCompFavorites()
-const query = ref('')
+const query = ref<string>()
 const folder = ref('default')
 
 const selected = ref(new Set<string>())
@@ -30,22 +32,22 @@ async function share(ids: string[]) {
     sideTip.show(pclText('Download.Comp.Favorites.Hint.NothingShared'))
     return
   }
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(ids))
-    sideTip.show(pclText('Common.Hint.Copied'), 'success')
-  } catch {
-    sideTip.show(pclText('Proto.Clipboard.CopyFailed'), 'warn')
-  }
+  await copyToClipboard(
+    JSON.stringify(ids),
+    pclText('Common.Hint.Copied'),
+    pclText('Proto.Clipboard.CopyFailed'),
+  )
 }
 function unfavoriteSelected() {
   selectedItems.value.forEach((item) => favorites.toggle(item))
   selected.value.clear()
 }
-const items = computed(() =>
-  favorites.items.filter((item) =>
-    `${item.title} ${item.description}`.toLowerCase().includes(query.value.toLowerCase()),
-  ),
-)
+const items = computed(() => {
+  const needle = query.value?.toLowerCase() ?? ''
+  return favorites.items.filter((item) =>
+    `${item.title} ${item.description}`.toLowerCase().includes(needle),
+  )
+})
 </script>
 <template>
   <section class="pcl-page favorites-page">
@@ -105,19 +107,16 @@ const items = computed(() =>
           />
           <PCompItem :data="item" clickable />
         </div></div></PCard
-    ><PCard v-else hide-title class="empty-card"
-      ><div class="empty-content">
-        <h2>{{ pclText('Download.Comp.Favorites.Empty.Title') }}</h2>
-        <hr />
-        <p>
-          {{
-            query
-              ? pclText('Proto.Empty.Resources')
-              : pclText('Download.Comp.Favorites.Empty.Description')
-          }}
-        </p>
-      </div></PCard
     >
+    <PEmptyState
+      v-else
+      :title="pclText('Download.Comp.Favorites.Empty.Title')"
+      :message="
+        query
+          ? pclText('Proto.Empty.Resources')
+          : pclText('Download.Comp.Favorites.Empty.Description')
+      "
+    />
     <PSelectionToolbar
       :count="selectedItems.length"
       :label="pclText('Download.Comp.Favorites.Hint.SelectedCount', [selectedItems.length])"
@@ -190,25 +189,5 @@ const items = computed(() =>
 .favorite-row > .comp-item {
   flex: 1;
   min-width: 0;
-}
-.empty-card {
-  margin: 40px 15px;
-}
-.empty-content {
-  padding: 17px 20px;
-}
-.empty-content h2 {
-  font-size: 19px;
-  font-weight: normal;
-  color: var(--color-tint);
-}
-.empty-content hr {
-  margin: 9px 0 15px;
-  border: 0;
-  height: 2px;
-  background: var(--color-tint-light);
-}
-.empty-content p {
-  padding: 0 10px;
 }
 </style>

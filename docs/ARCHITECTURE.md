@@ -58,15 +58,15 @@ src-tauri（PCL.Proto 应用）
 
 | 位置 | 职责 |
 | --- | --- |
-| `pcl-core/src/minecraft/` | 版本、实例、安装、Java 探测/扫描/约束、启动、认证与皮肤协议、存档和服务器文件、导出 |
+| `pcl-core/src/minecraft/` | 版本、实例（含安全重命名/删除、路径边界校验与文件补全）、安装、Java 探测/扫描/约束、启动（含启动管线/取消控制、classpath/脚本/macOS 补丁、自动内存计算、`options.txt`）、认证与登录会话编排/服务器探测/皮肤协议、存档和服务器文件、导出 |
 | `pcl-core/src/io/` | aria2-rust 文件传输、校验、来源回退、可共享的下载设置、文件与 HTTP 操作 |
-| `pcl-core/src/link/` | 服务器 ping、局域网世界发现；`link` feature 提供 Terracotta 桥接 |
+| `pcl-core/src/link/` | 服务器 ping、局域网世界发现；`link` feature 提供 Terracotta 桥接与 Windows Npcap 联机运行时探测/安装 |
 | `pcl-core/src/events.rs` | 普通进度回调 `EventSink` |
 | `pcl-core/resources/` | 安装桥接、启动兼容 JAR、Log4j 配置与 macOS ARM64 库映射；由所属功能按需使用 |
 | `src-tauri/src/config/` | 全部启动器设置、继承、默认值、校验、文件位置、事务持久化、设置到功能输入的折算 |
-| `src-tauri/src/login/` | 设备码提示、角色选择、取消、轮询及档案更新 |
+| `src-tauri/src/login/` | 绑定 `ConfigManager` 持久化与内置 OAuth Client ID 到 `pcl_core::minecraft::profile::auth::flow` 的薄适配层 |
 | `src-tauri/src/secrets.rs` | 本应用凭据来源与皮肤站注册的 Client ID |
-| `src-tauri/src/commands/` | IPC 参数、账号展示模型、通道适配和应用流程 |
+| `src-tauri/src/commands/` | IPC 参数、账号与资源展示 DTO（`SafeProfile` / `ResourceEntry`）、通道适配和应用流程 |
 | `src-tauri/src/assets.rs` | 本应用包内资源和可写缓存目录的路径；下载与兼容逻辑由 core 执行 |
 | `src-tauri/src/` | 窗口/可见性、设备标识、今日人品、外链、自定义协议与资源提供者；`src-tauri/src/link/` 保存大厅公告、Natayark 登录与联机设置 |
 

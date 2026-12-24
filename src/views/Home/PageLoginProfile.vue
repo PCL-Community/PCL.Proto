@@ -11,6 +11,7 @@ import { useModal } from '@/composables/useModal'
 import { ModalWidthVariant } from '@/types/modal'
 import { getProfileInfo } from '@/util/profile'
 import { dialog } from '@/util/loginErrors'
+import { copyToClipboard } from '@/util/clipboard'
 import sideTip from '@/composables/sideTip'
 import { authServerPreset } from './authServerPreset'
 
@@ -22,12 +23,11 @@ const modal = useModal()
 const LITTLE_SKIN = 'https://littleskin.cn/api/yggdrasil'
 
 async function copyUuid(item: McProfile) {
-  try {
-    await navigator.clipboard.writeText(item.uuid)
-    sideTip.show(pclText('Proto.Clipboard.CopySuccess'), 'success')
-  } catch {
-    sideTip.show(pclText('Proto.Clipboard.CopyFailed'), 'warn')
-  }
+  await copyToClipboard(
+    item.uuid,
+    pclText('Proto.Clipboard.CopySuccess'),
+    pclText('Proto.Clipboard.CopyFailed'),
+  )
 }
 
 /** 对照 CE 的 `ProfileUi.EditOfflineUuid`：先选类型，自定义时再输入。 */

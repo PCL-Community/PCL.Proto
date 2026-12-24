@@ -144,13 +144,11 @@ pub async fn preview_memory_settings(
             )
         };
         effective.validate()?;
-        let mut system = sysinfo::System::new().map_err(|_| "Physical memory is unavailable")?;
-        system.refresh_memory();
-        let total = system.total_memory();
-        if total == 0 {
-            return Err("Physical memory is unavailable".into());
-        }
-        let available = system.available_memory().min(total);
+        let system = pcl_core::minecraft::launch::memory::system_memory()
+            .filter(|mem| mem.total_bytes > 0)
+            .ok_or("Physical memory is unavailable")?;
+        let total = system.total_bytes;
+        let available = system.available_bytes;
         let allocation = match is_64_bit {
             None => None,
             Some(is_64_bit) => {

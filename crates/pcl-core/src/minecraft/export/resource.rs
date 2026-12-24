@@ -1,3 +1,4 @@
+use super::TempFile;
 use crate::events::EventSink;
 use crate::{
     io::download::{DownloadManager, DownloadTask, TaskItemReport, TaskStatus},
@@ -5,13 +6,6 @@ use crate::{
 };
 use anyhow::{Context, ensure};
 use std::path::PathBuf;
-
-struct TempFile(PathBuf);
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 pub(crate) fn validate(info: &DownloadFile) -> anyhow::Result<()> {
     let url = reqwest::Url::parse(&info.url)?;

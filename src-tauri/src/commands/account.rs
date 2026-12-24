@@ -3,13 +3,15 @@
 //! 档案读写会阻塞式锁住配置，所以统一放进 `spawn_blocking`。
 
 use crate::config::manager::ConfigManager;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::config::profiles as service;
 use crate::config::profiles::blocking;
 use crate::login::{self, LoginRequest, View};
-use pcl_core::minecraft::profile::auth::{AuthError, AuthResult, authlib, connect};
-use pcl_core::minecraft::profile::{McProfile, ProfileType, uuid};
+use pcl_core::minecraft::profile::auth::{
+    self, AuthError, AuthResult, AuthServerInfo,
+};
+use pcl_core::minecraft::profile::{McProfile, ProfileType, uuid::UuidMode};
 
 /// UI-safe projection of a profile, mirroring `PCL.Core.Minecraft.Profile.Models.SafeProfile`.
 ///
@@ -57,47 +59,6 @@ impl ProfileList {
             current,
         })
     }
-}
-
-/// 离线 UUID 的生成方式，对照 CE 的三个单选项。
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum UuidMode {
-    Standard,
-    Legacy,
-    Custom,
-}
-
-impl UuidMode {
-    fn resolve(self, user_name: &str, custom: Option<&str>) -> AuthResult<String> {
-        match self {
-            UuidMode::Standard => Ok(uuid::offline(user_name)),
-            UuidMode::Legacy => Ok(uuid::legacy(user_name)),
-            UuidMode::Custom => {
-                uuid::normalize_custom(custom.unwrap_or_default()).ok_or_else(|| {
-                    AuthError::rejected(
-                        Some("invalid_uuid".into()),
-                        Some("UUID 必须是 32 位十六进制字符。".into()),
-                    )
-                })
-            }
-        }
-    }
-}
-
-/// 第三方认证服务器的探测结果，对照 CE 的 `PageLoginAuth.IsOAuthSupportedAsync`。
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuthServerInfo {
-    /// 跟随 `X-Authlib-Injector-Api-Location` 之后的 API 根地址。
-    pub api_location: String,
-    pub server_name: Option<String>,
-    /// 是否支持 Yggdrasil Connect（OAuth）登录。
-    pub oauth_supported: bool,
-    pub discovery_address: Option<String>,
-    pub client_id: Option<String>,
-    /// 服务器主页，用于“访问官网”。
-    pub website: Option<String>,
 }
 
 #[tauri::command]
@@ -182,15 +143,7 @@ pub async fn rename_microsoft_profile(
     profile_id: String,
     user_name: String,
 ) -> Result<ProfileList, AuthError> {
-    let name = user_name.trim();
-    if !(3..=16).contains(&name.chars().count())
-        || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    {
-        return Err(AuthError::rejected(
-            Some("invalid_player_id".into()),
-            Some("玩家 ID 只能是 3 到 16 位的字母、数字或下划线。".into()),
-        ));
-    }
+    let name = auth::validate_minecraft_username(&user_name)?;
     let lookup = profile_id.clone();
     let profile = blocking(move || {
         service::find(&lookup).ok_or_else(|| {
@@ -216,51 +169,11 @@ pub async fn rename_microsoft_profile(
 /// 探测第三方认证服务器：解析 API 地址并判断是否支持 OAuth 登录。
 #[tauri::command]
 pub async fn probe_auth_server(address: String) -> Result<AuthServerInfo, AuthError> {
-    let address = address.trim().to_owned();
     let client = ConfigManager::instance().api_client.http_client();
-    let api_location = authlib::resolve_api_location(&client, &address).await;
-    let normalized = authlib::normalize_server(&api_location)?;
-    // CE：主机名命中内置 ClientId 时直接认为支持 OAuth。
-    let built_in = reqwest::Url::parse(&normalized).ok().and_then(|url| {
-        url.host_str()
-            .and_then(crate::secrets::built_in_client_id)
-            .map(str::to_owned)
-    });
-    let server_name = authlib::server_name(&client, &normalized).await;
-    let discovery = fetch_discovery(&client, &normalized).await;
-    // 发现文档能通过 CE 的全部校验（HTTPS、issuer、必须 scope、设备端点、ClientId）才算支持。
-    let resolved = match &discovery {
-        Some(address) => connect::initialize(&client, address, built_in.as_deref())
-            .await
-            .ok(),
-        None => None,
-    };
-    Ok(AuthServerInfo {
-        website: reqwest::Url::parse(&normalized)
-            .ok()
-            .map(|url| format!("{}://{}/", url.scheme(), url.host_str().unwrap_or_default())),
-        api_location: normalized,
-        server_name,
-        oauth_supported: built_in.is_some() || resolved.is_some(),
-        discovery_address: resolved
-            .as_ref()
-            .map(|metadata| metadata.address.clone())
-            .or(discovery),
-        client_id: resolved
-            .as_ref()
-            .map(|metadata| metadata.client_id.clone())
-            .or(built_in),
+    auth::probe_server(&client, &address, |host| {
+        crate::secrets::built_in_client_id(host).map(str::to_owned)
     })
-}
-
-/// 从 authlib-injector 元数据里取出 OpenID 发现地址。
-async fn fetch_discovery(client: &reqwest::Client, api_root: &str) -> Option<String> {
-    let response = client.get(api_root).send().await.ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    let metadata: serde_json::Value = response.json().await.ok()?;
-    connect::discovery_address_of(&metadata)
+    .await
 }
 
 #[tauri::command]

@@ -104,6 +104,77 @@ impl McFolder {
             .into_iter()
             .find(|instance| instance.name == name)
     }
+
+    /// Verify that `instance.directory` is a direct, non-symlink canonical child of `<repo>/versions`.
+    pub fn verify_instance_directory(&self, instance: &McInstance) -> Result<PathBuf, String> {
+        let versions = self
+            .path
+            .join("versions")
+            .canonicalize()
+            .map_err(|error| error.to_string())?;
+        let path = instance
+            .directory
+            .canonicalize()
+            .map_err(|error| error.to_string())?;
+        if path.parent() != Some(versions.as_path())
+            || fs::symlink_metadata(&instance.directory)
+                .map_err(|error| error.to_string())?
+                .file_type()
+                .is_symlink()
+        {
+            return Err("Instance directory is not a direct, canonical child of versions".into());
+        }
+        Ok(path)
+    }
+
+    /// Move an instance directory inside this repository to the OS trash after verifying containment.
+    pub fn delete_instance(&self, instance: &McInstance) -> Result<(), String> {
+        let path = self.verify_instance_directory(instance)?;
+        trash::delete(&path).map_err(|error| error.to_string())
+    }
+
+    /// Safely rename an instance directory, its version JSON, and JAR, rolling back if invalid.
+    pub fn rename_instance(
+        &self,
+        instance: &McInstance,
+        new_name: &str,
+    ) -> Result<McInstance, String> {
+        crate::io::files::validate_file_name(new_name).map_err(|error| error.to_string())?;
+        let old_name = &instance.name;
+        if new_name == old_name {
+            return Ok(instance.clone());
+        }
+        let old_directory = self.verify_instance_directory(instance)?;
+        let new_directory = self.path.join("versions").join(new_name);
+        if new_directory.exists() {
+            let target = new_directory
+                .canonicalize()
+                .map_err(|error| error.to_string())?;
+            if old_name.to_lowercase() != new_name.to_lowercase() || target != old_directory {
+                return Err("An instance with that name already exists".into());
+            }
+        }
+        super::rename_instance_files(&instance.directory, &new_directory, old_name, new_name)?;
+        match McInstance::from_version_folder(&new_directory, self) {
+            Ok(refreshed) => Ok(refreshed),
+            Err(_) => {
+                let rollback = super::rename_instance_files(
+                    &new_directory,
+                    &instance.directory,
+                    new_name,
+                    old_name,
+                );
+                Err(match rollback {
+                    Ok(()) => "The renamed instance is no longer valid".into(),
+                    Err(error) => {
+                        format!(
+                            "The renamed instance is no longer valid; rollback failed: {error}"
+                        )
+                    }
+                })
+            }
+        }
+    }
 }
 
 #[cfg(test)]

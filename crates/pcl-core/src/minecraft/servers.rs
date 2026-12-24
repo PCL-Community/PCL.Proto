@@ -24,18 +24,18 @@ const LIMIT: u64 = 16 * 1024 * 1024;
 const EMPTY: &[u8] = b"\x0a\0\0\0";
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerList {
-    servers: Vec<Server>,
-    revision: String,
+    pub servers: Vec<Server>,
+    pub revision: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Server {
-    name: String,
-    address: String,
-    icon: Option<String>,
+    pub name: String,
+    pub address: String,
+    pub icon: Option<String>,
 }
 
 #[derive(Deserialize)]

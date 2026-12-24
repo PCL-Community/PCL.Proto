@@ -31,19 +31,17 @@ pub async fn get_version_manifest(
     }
 }
 
-/// return the version json
+/// Fetch and parse a Minecraft version JSON directly in memory without creating temp dirs.
 #[tauri::command]
 pub async fn handle_clicked_on_version(
     client: State<'_, &api_client::MinecraftApiClient>,
     id: &str,
 ) -> Result<api_client::game::McVersion, String> {
-    let temp_dir = std::env::temp_dir().join(format!("pcl-proto-{}", id));
-    log::debug!("selected tmp: {:?}", temp_dir);
-    let version_detail = client
-        .get_version_details(id, &temp_dir)
+    let metadata = client
+        .get_version_metadata(id)
         .await
         .map_err(|err| err.to_string())?;
-    Ok(version_detail)
+    serde_json::from_value(metadata).map_err(|err| err.to_string())
 }
 
 #[tauri::command(rename_all = "snake_case")]

@@ -4,8 +4,8 @@ import PButton from './PButton.vue'
 import PCard from './PCard.vue'
 import PSvgIcon from './PSvgIcon.vue'
 defineProps<{ placeholder?: string; searchButton?: boolean; label?: string }>()
-const emit = defineEmits(['search'])
-const query = defineModel<string>({ default: '' })
+const emit = defineEmits<{ search: [value: string | undefined] }>()
+const query = defineModel<string>()
 </script>
 
 <template>
@@ -33,8 +33,8 @@ const query = defineModel<string>({ default: '' })
         :title="pclText('Common.Action.Clear')"
         @click="
           () => {
-            query = ''
-            emit('search', '')
+            query = undefined
+            emit('search', undefined)
           }
         "
       >

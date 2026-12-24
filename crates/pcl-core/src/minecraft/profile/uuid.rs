@@ -1,5 +1,33 @@
 //! Offline UUID derivation, mirroring `ProfileUi.GetOfflineUuid`.
 
+use serde::Deserialize;
+
+use super::auth::{AuthError, AuthResult};
+
+/// Offline UUID derivation strategy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UuidMode {
+    Standard,
+    Legacy,
+    Custom,
+}
+
+impl UuidMode {
+    pub fn resolve(self, user_name: &str, custom: Option<&str>) -> AuthResult<String> {
+        match self {
+            UuidMode::Standard => Ok(offline(user_name)),
+            UuidMode::Legacy => Ok(legacy(user_name)),
+            UuidMode::Custom => normalize_custom(custom.unwrap_or_default()).ok_or_else(|| {
+                AuthError::rejected(
+                    Some("invalid_uuid".into()),
+                    Some("UUID 必须是 32 位十六进制字符。".into()),
+                )
+            }),
+        }
+    }
+}
+
 /// 标准离线 UUID：`OfflinePlayer:<名称>` 的 MD5，按 RFC 4122 v3 打上版本与变体位。
 pub fn offline(user_name: &str) -> String {
     let mut hash = md5::compute(format!("OfflinePlayer:{user_name}")).0;

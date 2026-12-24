@@ -3,9 +3,9 @@ import { getCurrentInstance, onUnmounted, ref, watch, type Ref } from 'vue'
 import { launchArgumentsStorage } from '@/api/launchArguments'
 
 export function useLaunchArguments(directory?: Ref<string | undefined>) {
-  const jvm = ref('')
-  const game = ref('')
-  const classpath = ref('')
+  const jvm = ref<string>()
+  const game = ref<string>()
+  const classpath = ref<string>()
   const ready = ref(false)
   const error = ref<string | null>(null)
   let generation = 0
@@ -24,9 +24,9 @@ export function useLaunchArguments(directory?: Ref<string | undefined>) {
       const result = await launchArgumentsStorage.read(path)
       if (revision !== generation) return
       hydrating = true
-      jvm.value = result.settings.jvm
-      game.value = result.settings.game
-      classpath.value = result.settings.classpath
+      jvm.value = result.settings.jvm || undefined
+      game.value = result.settings.game || undefined
+      classpath.value = result.settings.classpath || undefined
       hydrating = false
       error.value = result.error
       dirty = result.dirty
@@ -53,7 +53,7 @@ export function useLaunchArguments(directory?: Ref<string | undefined>) {
       const path = currentPath()
       if (hydrating || !ready.value || path === undefined) return
       launchArgumentsStorage.stage(
-        { jvm: jvm.value, game: game.value, classpath: classpath.value },
+        { jvm: jvm.value ?? '', game: game.value ?? '', classpath: classpath.value ?? '' },
         path,
       )
       editRevision++

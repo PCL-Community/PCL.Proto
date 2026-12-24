@@ -11,6 +11,7 @@ import { usePageSettings } from '@/composables/usePageSettings'
 import { useModal } from '@/composables/useModal'
 import sideTip from '@/composables/sideTip'
 import getSkinUrl from '@/api/skinGetter'
+import { saveSkinToFile } from '@/util/skinFile'
 import MinecraftServerCard from '@/components/widget/MinecraftServerCard.vue'
 const savingSkin = ref(false)
 const loadingSkin = ref(false)
@@ -36,10 +37,9 @@ const { values } = usePageSettings('PageToolsTest', {
 async function showLuck() {
   try {
     const luck = await invoke<number>('get_lucky_today')
-    await useModal().open({
+    await useModal().alert({
       title: pclText('Tools.Test.Luck.Title'),
       content: pclText('Proto.Tools.Luck', [luck]),
-      buttons: [{ type: 'tint', content: pclText('Common.Action.Confirm') }],
     })
   } catch (err) {
     sideTip.show(pclText('Proto.Tools.LuckFailed', [String(err)]), 'warn')
@@ -71,22 +71,10 @@ async function saveSkin() {
   if (!current || savingSkin.value || loadingSkin.value) return
   savingSkin.value = true
   try {
-    const response = await fetch(current.url)
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    const chunks: string[] = []
-    for (let index = 0; index < bytes.length; index += 0x8000) {
-      chunks.push(String.fromCharCode(...bytes.subarray(index, index + 0x8000)))
+    if (await saveSkinToFile(current.url, current.name, pclText('Tools.Test.Skin.Save'))) {
+      sideTip.show(pclText('Tools.Test.Skin.Saved', [current.name]), 'success')
     }
-    const destination = await save({
-      title: pclText('Tools.Test.Skin.Save'),
-      defaultPath: `${current.name}.png`,
-      filters: [{ name: pclText('Launch.Skin.SaveDialog.Filter'), extensions: ['png'] }],
-    })
-    if (!destination) return
-    await invoke('save_profile_skin', { destination, image: btoa(chunks.join('')) })
-    sideTip.show(pclText('Tools.Test.Skin.Saved', [current.name]), 'success')
-  } catch (err) {
+  } catch {
     sideTip.show(pclText('Launch.Skin.Save.Error'), 'warn')
   } finally {
     savingSkin.value = false
@@ -141,8 +129,8 @@ async function startCustomDownload() {
       name = await basename(destination)
     }
     const task = useTaskManager().downloadCustom(name, url.href, destination)
-    values.TextDownloadUrl = ''
-    values.TextDownloadName = ''
+    values.TextDownloadUrl = undefined as unknown as string
+    values.TextDownloadName = undefined as unknown as string
     sideTip.show(pclText('Download.Comp.QuickDownload.Hint.DownloadStarted', [name]), 'success')
     void task
       .then(() => sideTip.show(pclText('Tools.Test.CustomDownload.Finished', [name]), 'success'))
@@ -212,7 +200,6 @@ async function openDownloadFolder() {
           <PTextBox
             :aria-label="pclText('Tools.Test.CustomDownload.Url')"
             style="grid-row: 1 / span 1; grid-column: 2 / span 2"
-            :placeholder="pclText('')"
             v-model="values.TextDownloadUrl"
           />
           <span
@@ -223,7 +210,6 @@ async function openDownloadFolder() {
           <PTextBox
             :aria-label="pclText('Tools.Test.CustomDownload.SaveTo')"
             style="margin: 10px 0px; grid-row: 3 / span 1; grid-column: 2 / span 1"
-            :placeholder="pclText('')"
             v-model="values.TextDownloadFolder"
           />
           <PButton
@@ -245,7 +231,6 @@ async function openDownloadFolder() {
           <PTextBox
             :aria-label="pclText('Tools.Test.CustomDownload.FileName')"
             style="grid-row: 4 / span 1; grid-column: 2 / span 2"
-            :placeholder="pclText('')"
             v-model="values.TextDownloadName"
           />
         </div>
@@ -340,7 +325,6 @@ async function openDownloadFolder() {
           >
           <PTextBox
             style="margin: 10px 0px; grid-row: 1 / span 1; grid-column: 2 / span 2"
-            :placeholder="pclText('')"
             v-model="values.AchievementBlockTextBox"
           />
           <span
@@ -355,7 +339,6 @@ async function openDownloadFolder() {
           >
           <PTextBox
             style="grid-row: 2 / span 1; grid-column: 2 / span 2"
-            :placeholder="pclText('')"
             v-model="values.AchievementTitleTextBox"
           />
           <span
@@ -370,7 +353,6 @@ async function openDownloadFolder() {
           >
           <PTextBox
             style="margin: 10px 0px; grid-row: 3 / span 1; grid-column: 2 / span 2"
-            :placeholder="pclText('')"
             v-model="values.AchievementString1TextBox"
           />
           <span
@@ -385,7 +367,6 @@ async function openDownloadFolder() {
           >
           <PTextBox
             style="grid-row: 4 / span 1; grid-column: 2 / span 2"
-            :placeholder="pclText('')"
             v-model="values.AchievementString2TextBox"
           />
         </div>

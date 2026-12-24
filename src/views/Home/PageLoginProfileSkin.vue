@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { open, save } from '@tauri-apps/plugin-dialog'
+import { open } from '@tauri-apps/plugin-dialog'
+import { saveSkinToFile } from '@/util/skinFile'
 import PSkin from '@/components/widget/PSkin.vue'
 import PSvgIcon from '@/components/widget/PSvgIcon.vue'
 import PCard from '@/components/widget/PCard.vue'
@@ -125,31 +126,20 @@ async function resetOfflineSkin() {
 async function saveSkin() {
   const current = profile.value
   if (!current) return
-  const url = account.skinFor(current.profileId)
-  const destination = await save({
-    title: pclText('Launch.Skin.SaveDialog.Title'),
-    defaultPath: `${current.userName}.png`,
-    filters: [{ name: pclText('Launch.Skin.SaveDialog.Filter'), extensions: ['png'] }],
-  })
-  if (!destination) return
   try {
-    const bytes = await (await fetch(url)).arrayBuffer()
-    const image = bytesToDataUrl(bytes)
-    await invoke('save_profile_skin', { destination, image })
-    sideTip.show(pclText('Launch.Skin.SaveSuccess'), 'success')
+    if (
+      await saveSkinToFile(
+        account.skinFor(current.profileId),
+        current.userName,
+        pclText('Launch.Skin.SaveDialog.Title'),
+      )
+    ) {
+      sideTip.show(pclText('Launch.Skin.SaveSuccess'), 'success')
+    }
   } catch (error) {
     console.warn('Failed to save the skin', error)
     sideTip.show(pclText('Launch.Skin.Save.Error'), 'warn')
   }
-}
-
-function bytesToDataUrl(bytes: ArrayBuffer) {
-  const chunks: string[] = []
-  const view = new Uint8Array(bytes)
-  for (let index = 0; index < view.length; index += 0x8000) {
-    chunks.push(String.fromCharCode(...view.subarray(index, index + 0x8000)))
-  }
-  return `data:image/png;base64,${btoa(chunks.join(''))}`
 }
 
 /** 对照 CE 的 `MySkin.RefreshCache`：丢掉缓存重新拉取。 */

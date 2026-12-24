@@ -4,6 +4,7 @@ import { showUnavailable } from '@/util/showUnavailable'
 import { pclFormatLocale, pclText } from '@/api/pclLocale'
 import PButton from '@/components/widget/PButton.vue'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import { computed, ref, watch } from 'vue'
 import PLocalModItem from '@/components/widget/PLocalModItem.vue'
 import PSearchBox from '@/components/widget/PSearchBox.vue'
@@ -11,9 +12,9 @@ import PLoading from '@/components/widget/PLoading.vue'
 import PHint from '@/components/widget/PHint.vue'
 import PIconTextButton from '@/components/widget/PIconTextButton.vue'
 import PSelectionToolbar from '@/components/widget/PSelectionToolbar.vue'
-import { popupNativeMenu } from '@/util/nativeMenu'
 import { useModal } from '@/composables/useModal'
 import { resourceUrl, useInstanceResources } from '@/composables/useInstanceResources'
+import { useResourceSelection } from '@/composables/useResourceSelection'
 import type { InstanceResourceKind } from '@/api/instanceResources'
 
 const route = useRoute()
@@ -33,25 +34,22 @@ const kind = computed<InstanceResourceKind>(() => {
 const resources = useInstanceResources({ kind: () => kind.value })
 // Schematic users are shown the list; unsupported mods surface through the filter instead.
 const schematicAvailable = true
-const query = ref('')
+const query = ref<string>()
 const filter = ref('All')
-const selected = ref(new Set<string>())
-const sort = ref('ResourceName')
+const {
+  selected,
+  sort,
+  selectionActions,
+  chooseSort,
+  select,
+  toggleItem,
+  runSelection,
+  selectionDisabled,
+} = useResourceSelection(resources)
 watch(kind, () => {
   selected.value.clear()
   filter.value = 'All'
-  query.value = ''
-})
-watch(resources.items, (entries, previous) => {
-  const paths = new Set(entries.map((entry) => entry.path))
-  for (const path of selected.value) {
-    if (paths.has(path)) continue
-    const old = previous.find((entry) => entry.path === path)
-    const renamed =
-      old && entries.find((entry) => entry.name === old.name && entry.enabled !== old.enabled)
-    selected.value.delete(path)
-    if (renamed) selected.value.add(renamed.path)
-  }
+  query.value = undefined
 })
 
 function formatSize(size: number) {
@@ -87,11 +85,12 @@ const items = computed(() =>
 )
 
 // 筛选计数只统计搜索命中的条目，口径与 CE 一致
-const searchedItems = computed(() =>
-  items.value.filter((item) =>
-    `${item.title} ${item.description || ''}`.toLowerCase().includes(query.value.toLowerCase()),
-  ),
-)
+const searchedItems = computed(() => {
+  const needle = query.value?.toLowerCase() ?? ''
+  return items.value.filter((item) =>
+    `${item.title} ${item.description || ''}`.toLowerCase().includes(needle),
+  )
+})
 const filterOptions = computed(() => {
   const total = searchedItems.value.length
   const enabled = searchedItems.value.filter((item) => item.enabled !== false).length
@@ -123,27 +122,6 @@ const visibleItems = computed(() => {
   })
 })
 
-function chooseSort(event: MouseEvent) {
-  void popupNativeMenu(
-    event.currentTarget as Element,
-    ['ResourceName', 'FileName', 'AddTime', 'FileSize'].map((key) => ({
-      text: pclText(`Instance.Resource.Sort.${key}`),
-      action: () => {
-        sort.value = key
-      },
-    })),
-  )
-}
-
-function select(id: string, value: boolean) {
-  if (value) selected.value.add(id)
-  else selected.value.delete(id)
-}
-
-function toggleItem(id: string) {
-  const entry = resources.items.value.find((item) => item.path === id)
-  if (entry) void resources.toggle(entry)
-}
 function removeItem(id: string) {
   const entry = resources.items.value.find((item) => item.path === id)
   if (entry) {
@@ -155,42 +133,13 @@ function showInfo(id: string) {
   const entry = resources.items.value.find((item) => item.path === id)
   if (!entry) return
   const modal = useModal()
-  void modal.open({
+  void modal.alert({
     title: entry.displayName || entry.name,
     content: [entry.version, entry.description, entry.name, formatSize(entry.size)]
       .filter(Boolean)
       .join('\n'),
-    buttons: [{ content: pclText('Common.Action.Close'), operation: () => modal.close() }],
+    confirmText: pclText('Common.Action.Close'),
   })
-}
-
-function runSelection(action: string) {
-  const chosen = resources.items.value.filter((entry) => selected.value.has(entry.path))
-  if (action === 'Enable') void resources.setEnabled(chosen, true)
-  else if (action === 'Disable') void resources.setEnabled(chosen, false)
-  else if (action === 'Delete') void resources.remove(chosen)
-  else {
-    showUnavailable()
-    return
-  }
-  selected.value.clear()
-}
-
-const selectionActions = [
-  { id: 'Update', key: 'Instance.Resource.Update', icon: 'upload' },
-  { id: 'Enable', key: 'Instance.Resource.Enable', icon: 'circle-check' },
-  { id: 'Disable', key: 'Instance.Resource.Disable', icon: 'circle-minus' },
-  { id: 'Favorites', key: 'Instance.Resource.Favorite', icon: 'heart' },
-  { id: 'Share', key: 'Instance.Resource.ShareSelected', icon: 'share-2' },
-  { id: 'Delete', key: 'Common.Action.Delete', icon: 'trash-2' },
-]
-const selectedEntries = computed(() =>
-  resources.items.value.filter((entry) => selected.value.has(entry.path)),
-)
-function selectionDisabled(action: string) {
-  if (action === 'Enable') return !selectedEntries.value.some((entry) => !entry.enabled)
-  if (action === 'Disable') return !selectedEntries.value.some((entry) => entry.enabled)
-  return ['Update', 'Favorites', 'Share'].includes(action)
 }
 function downloadResources() {
   const category = String(route.meta.downloadType || 'mod')
@@ -207,29 +156,20 @@ const error = computed(() => resources.error.value)
   <div class="pcl-page">
     <PLoading v-if="loading" :loading-text="pclText('Instance.Resource.Loading')" />
     <template v-else>
-      <PCard
+      <PEmptyState
         v-if="route.meta.resourceType === 'Schematic' && !schematicAvailable"
-        hide-title
-        class="pcl-empty-state-card"
+        :title="pclText('Instance.Resource.Schematic.Unavailable.Title')"
+        :message="pclText('Instance.Resource.Schematic.Unavailable.Message')"
       >
-        <div class="pcl-empty-state">
-          <h2 class="pcl-empty-state-title">
-            {{ pclText('Instance.Resource.Schematic.Unavailable.Title') }}
-          </h2>
-          <div class="pcl-divider" />
-          <p class="pcl-empty-state-message">
-            {{ pclText('Instance.Resource.Schematic.Unavailable.Message') }}
-          </p>
-          <div class="pcl-empty-state-actions">
-            <PButton type="tint" @click="downloadResources">{{
-              pclText('Instance.Resource.Schematic.DownloadMod')
-            }}</PButton>
-            <PButton @click="() => router.push('/instance_select')">{{
-              pclText('Instance.Resource.Mod.Disabled.SelectInstance')
-            }}</PButton>
-          </div>
-        </div>
-      </PCard>
+        <template #actions>
+          <PButton type="tint" @click="downloadResources">{{
+            pclText('Instance.Resource.Schematic.DownloadMod')
+          }}</PButton>
+          <PButton @click="() => router.push('/instance_select')">{{
+            pclText('Instance.Resource.Mod.Disabled.SelectInstance')
+          }}</PButton>
+        </template>
+      </PEmptyState>
       <template v-else>
         <template v-if="items.length && !error">
           <PSearchBox v-model="query" :placeholder="pclText('Instance.Resource.Search.Hint')" />
@@ -320,28 +260,23 @@ const error = computed(() => resources.error.value)
             pclText('Common.Action.Refresh')
           }}</PButton></PHint
         >
-        <PCard v-if="!error && !items.length" class="pcl-empty-state-card" hide-title>
-          <div class="pcl-empty-state">
-            <h2 class="pcl-empty-state-title pcl-text">
-              {{ pclText('Instance.Resource.Empty.Title') }}
-            </h2>
-            <div class="pcl-divider" />
-            <p class="pcl-empty-state-message pcl-text">
-              {{ pclText('Instance.Resource.Empty.Description') }}
-            </p>
-            <div class="pcl-empty-state-actions">
-              <PButton @click="resources.importFiles()" type="tint">{{
-                pclText('Instance.Resource.InstallFromFiles')
-              }}</PButton>
-              <PButton @click="downloadResources">{{
-                pclText('Instance.Resource.DownloadNew')
-              }}</PButton>
-              <PButton @click="resources.openFolder()">{{
-                pclText('Common.Action.OpenFolder')
-              }}</PButton>
-            </div>
-          </div>
-        </PCard>
+        <PEmptyState
+          v-if="!error && !items.length"
+          :title="pclText('Instance.Resource.Empty.Title')"
+          :message="pclText('Instance.Resource.Empty.Description')"
+        >
+          <template #actions>
+            <PButton @click="resources.importFiles()" type="tint">{{
+              pclText('Instance.Resource.InstallFromFiles')
+            }}</PButton>
+            <PButton @click="downloadResources">{{
+              pclText('Instance.Resource.DownloadNew')
+            }}</PButton>
+            <PButton @click="resources.openFolder()">{{
+              pclText('Common.Action.OpenFolder')
+            }}</PButton>
+          </template>
+        </PEmptyState>
       </template>
     </template>
     <PSelectionToolbar :count="selected.size">

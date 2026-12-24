@@ -4,6 +4,7 @@ import { pclText } from '@/api/pclLocale'
 import { computed, ref } from 'vue'
 import PButton from '@/components/widget/PButton.vue'
 import PCard from '@/components/widget/PCard.vue'
+import PEmptyState from '@/components/widget/PEmptyState.vue'
 import PListItem from '@/components/widget/PListItem.vue'
 import PSearchBox from '@/components/widget/PSearchBox.vue'
 import PLoading from '@/components/widget/PLoading.vue'
@@ -24,23 +25,23 @@ const props = withDefaults(
     warnings: () => [],
     conflicts: () => [],
     loading: false,
-    error: '',
   },
 )
 const emit = defineEmits<{ refresh: [] }>()
 
-const query = ref('')
-const groups = computed(() =>
-  [
+const query = ref<string>()
+const groups = computed(() => {
+  const needle = query.value?.toLowerCase() ?? ''
+  return [
     { key: 'Relations', entries: props.relations },
     { key: 'Bundled', entries: props.bundled },
   ].map((group) => ({
     ...group,
     entries: group.entries.filter((entry) =>
-      `${entry.title} ${entry.description || ''}`.toLowerCase().includes(query.value.toLowerCase()),
+      `${entry.title} ${entry.description || ''}`.toLowerCase().includes(needle),
     ),
-  })),
-)
+  }))
+})
 
 const router = useRouter()
 </script>
@@ -64,8 +65,8 @@ const router = useRouter()
         </div></PCard
       >
       <PSearchBox
+        v-model="query"
         :placeholder="pclText('Instance.Resource.Mod.JarInJar.Search.Hint')"
-        @search="(value: string) => (query = value || '')"
       />
       <PCard
         v-if="warnings.length"
@@ -102,22 +103,17 @@ const router = useRouter()
         {{ pclText('Download.Comp.List.NoMatchingResults') }}
       </p>
     </template>
-    <PCard v-else hide-title class="pcl-empty-state-card"
-      ><div class="pcl-empty-state">
-        <h2 class="pcl-empty-state-title">
-          {{ pclText('Instance.Resource.Mod.JarInJar.Empty.Title') }}
-        </h2>
-        <div class="pcl-divider" />
-        <p class="pcl-empty-state-message">
-          {{ pclText('Instance.Resource.Mod.JarInJar.Empty.Message') }}
-        </p>
-        <div class="pcl-empty-state-actions">
-          <PButton type="tint" @click="() => router.back()">{{
-            pclText('Instance.Resource.BackToParent')
-          }}</PButton>
-        </div>
-      </div></PCard
+    <PEmptyState
+      v-else
+      :title="pclText('Instance.Resource.Mod.JarInJar.Empty.Title')"
+      :message="pclText('Instance.Resource.Mod.JarInJar.Empty.Message')"
     >
+      <template #actions>
+        <PButton type="tint" @click="() => router.back()">{{
+          pclText('Instance.Resource.BackToParent')
+        }}</PButton>
+      </template>
+    </PEmptyState>
   </section>
 </template>
 <style scoped>

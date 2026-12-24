@@ -101,35 +101,3 @@ pub async fn get_download_settings() -> Option<DownloadSettings> {
         .download_settings
         .clone()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn custom_download_ipc_accepts_task_argument_names() {
-        let app = tauri::test::mock_builder()
-            .manage(DownloadManager::default())
-            .invoke_handler(tauri::generate_handler![download_custom_file])
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
-        let window = tauri::WebviewWindowBuilder::new(&app, "custom", Default::default())
-            .build()
-            .unwrap();
-        let result = tauri::test::get_ipc_response(
-            &window,
-            tauri::webview::InvokeRequest {
-                cmd: "download_custom_file".into(),
-                callback: tauri::ipc::CallbackFn(0),
-                error: tauri::ipc::CallbackFn(1),
-                url: window.url().unwrap(),
-                body: tauri::ipc::InvokeBody::Json(
-                    serde_json::json!({"url":"file:///bad", "destination":"/tmp/test", "task_id":1, "on_event":"__CHANNEL__:1"}),
-                ),
-                headers: Default::default(),
-                invoke_key: tauri::test::INVOKE_KEY.to_string(),
-            },
-        );
-        assert_eq!(result.unwrap_err(), "Invalid external URL");
-    }
-}

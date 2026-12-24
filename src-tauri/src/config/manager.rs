@@ -20,173 +20,6 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-pub async fn get_window_settings() -> Option<WindowSettings> {
-    ConfigManager::instance()
-        .app_state
-        .lock()
-        .await
-        .window_settings
-        .clone()
-}
-
-pub async fn get_launcher_visibility() -> crate::window::LauncherVisibility {
-    ConfigManager::instance()
-        .app_state
-        .lock()
-        .await
-        .launcher_visibility
-}
-
-pub async fn set_launcher_visibility(
-    mode: crate::window::LauncherVisibility,
-) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        ConfigManager::instance().update(|state| {
-            state.launcher_visibility = mode;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-pub async fn get_version_info() -> String {
-    ConfigManager::instance()
-        .app_state
-        .lock()
-        .await
-        .version_info
-        .clone()
-}
-
-pub async fn set_version_info(value: String) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || {
-        ConfigManager::instance().update(|state| {
-            crate::config::launch_settings::validate_info(&value)?;
-            state.version_info = value.clone();
-            Ok(value)
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-pub async fn set_window_settings(settings: WindowSettings) -> Result<WindowSettings, String> {
-    tokio::task::spawn_blocking(move || ConfigManager::instance().update_window_settings(settings))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-pub async fn get_launch_preferences() -> crate::config::launch_settings::GlobalLaunchPreferences {
-    crate::config::launch_settings::GlobalLaunchPreferences::from(
-        &*ConfigManager::instance().app_state.lock().await,
-    )
-}
-
-pub async fn set_launch_preferences(
-    settings: crate::config::launch_settings::GlobalLaunchPreferences,
-) -> Result<crate::config::launch_settings::GlobalLaunchPreferences, String> {
-    tokio::task::spawn_blocking(move || {
-        ConfigManager::instance().update_launch_preferences(settings)
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-pub async fn get_system_preferences() -> crate::config::system::SystemPreferences {
-    crate::config::system::SystemPreferences::from(
-        &*ConfigManager::instance().app_state.lock().await,
-    )
-}
-
-pub async fn set_system_preferences(
-    preferences: crate::config::system::SystemPreferences,
-) -> Result<crate::config::system::SystemPreferences, String> {
-    tokio::task::spawn_blocking(move || {
-        ConfigManager::instance().update(|state| {
-            preferences.apply(state);
-            Ok(preferences)
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-impl ConfigManager {
-    fn update_launch_preferences(
-        &self,
-        settings: crate::config::launch_settings::GlobalLaunchPreferences,
-    ) -> Result<crate::config::launch_settings::GlobalLaunchPreferences, String> {
-        settings.validate()?;
-        self.update(|state| {
-            settings.apply(state);
-            Ok(settings.clone())
-        })
-    }
-}
-
-impl ConfigManager {
-    pub fn read_instance<T>(
-        &self,
-        path: &Path,
-        read: impl FnOnce(&super::instance::InstanceConfig) -> Result<T, String>,
-    ) -> Result<T, String> {
-        let state = self.app_state.blocking_lock();
-        super::java::active_instance(&state, path)?;
-        read(&super::instance::InstanceConfig::load(path)?)
-    }
-
-    pub fn update_instance<T>(
-        &self,
-        path: &Path,
-        change: impl FnOnce(&mut super::instance::InstanceConfig) -> Result<T, String>,
-    ) -> Result<T, String> {
-        let state = self.app_state.blocking_lock();
-        super::java::active_instance(&state, path)?;
-        super::instance::InstanceConfig::update(path, change)
-    }
-
-    pub fn ensure_instance_isolation(&self, path: &std::path::Path) -> Result<bool, String> {
-        let state = self.app_state.blocking_lock();
-        crate::config::java::active_instance(&state, path)?;
-        crate::config::isolation::ensure(&state, path)
-    }
-
-    fn update_window_settings(&self, settings: WindowSettings) -> Result<WindowSettings, String> {
-        settings.validate()?;
-        self.update(|state| {
-            state.window_settings = Some(settings.clone());
-            Ok(settings)
-        })
-    }
-}
-
-pub async fn get_log_max_lines() -> Option<u32> {
-    ConfigManager::instance()
-        .app_state
-        .lock()
-        .await
-        .log_max_lines
-}
-
-pub async fn set_log_max_lines(lines: u32) -> Result<u32, String> {
-    tokio::task::spawn_blocking(move || ConfigManager::instance().update_log_max_lines(lines))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-impl ConfigManager {
-    fn update_log_max_lines(&self, lines: u32) -> Result<u32, String> {
-        if lines != 0 && !(50..=2000).contains(&lines) {
-            return Err("Invalid log line limit".into());
-        }
-        self.update(|state| {
-            state.log_max_lines = Some(lines);
-            Ok(lines)
-        })
-    }
-}
-
 pub async fn get_link_settings() -> LinkSettings {
     ConfigManager::instance()
         .app_state
@@ -206,16 +39,24 @@ pub async fn get_link_state() -> LinkState {
 }
 
 pub async fn set_link_settings(settings: LinkSettings) -> Result<LinkSettings, String> {
-    tokio::task::spawn_blocking(move || ConfigManager::instance().update_link_settings(settings))
+    ConfigManager::instance()
+        .update_async(move |state| {
+            settings.validate()?;
+            state.link_settings = settings.clone();
+            Ok(settings)
+        })
         .await
-        .map_err(|error| error.to_string())?
 }
 
 /// CE 的「初始化」会重置整个 Link 组：设置、EULA、Natayark 令牌与公告缓存。
 pub async fn reset_link_settings() -> Result<LinkSettings, String> {
-    tokio::task::spawn_blocking(|| ConfigManager::instance().reset_link_group())
+    ConfigManager::instance()
+        .update_async(|state| {
+            state.link_settings = LinkSettings::default();
+            state.link_state = LinkState::default();
+            Ok(state.link_settings.clone())
+        })
         .await
-        .map_err(|error| error.to_string())?
 }
 
 pub async fn update_link_state<T, F>(change: F) -> Result<T, String>
@@ -223,29 +64,9 @@ where
     T: Send + 'static,
     F: FnOnce(&mut LinkState) -> Result<T, String> + Send + 'static,
 {
-    tokio::task::spawn_blocking(move || {
-        ConfigManager::instance().update(move |state| change(&mut state.link_state))
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-impl ConfigManager {
-    fn update_link_settings(&self, settings: LinkSettings) -> Result<LinkSettings, String> {
-        settings.validate()?;
-        self.update(|state| {
-            state.link_settings = settings.clone();
-            Ok(settings)
-        })
-    }
-
-    fn reset_link_group(&self) -> Result<LinkSettings, String> {
-        self.update(|state| {
-            state.link_settings = LinkSettings::default();
-            state.link_state = LinkState::default();
-            Ok(state.link_settings.clone())
-        })
-    }
+    ConfigManager::instance()
+        .update_async(move |state| change(&mut state.link_state))
+        .await
 }
 
 /// config manager, for loading and saving config file
@@ -279,10 +100,6 @@ impl ConfigManager {
         let config_dirs = directories::ProjectDirs::from("pcl-community", "pcl", "proto")
             .ok_or(ConfigManagerError::ConfigDirNotFound)?;
         let config_dir = config_dirs.config_dir();
-        #[cfg(test)]
-        let test_config_dir = std::env::var_os("PCL_TEST_CONFIG_ROOT").map(PathBuf::from);
-        #[cfg(test)]
-        let config_dir = test_config_dir.as_deref().unwrap_or(config_dir);
         if !config_dir.exists() {
             fs::create_dir_all(config_dir).map_err(|_| ConfigManagerError::ConfigDirNotFound)?;
         }
@@ -336,14 +153,80 @@ impl ConfigManager {
         settings.validate()?;
         // Validate the resulting client before committing the setting.
         let (client, http1) = crate::config::network::clients(&settings)?;
-        let mut state = self.app_state.blocking_lock();
-        let mut candidate = state.clone();
-        candidate.proxy = settings.clone();
-        save_config_atomically(&self.config_path, &candidate)
-            .map_err(|error| format!("{error:?}"))?;
-        *state = candidate;
+        let saved = self.update(|state| {
+            state.proxy = settings.clone();
+            Ok(settings)
+        })?;
         self.api_client.replace_clients(client, http1);
-        Ok(settings)
+        Ok(saved)
+    }
+
+    pub async fn update_async<T, F>(&'static self, change: F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut AppState) -> Result<T, String> + Send + 'static,
+    {
+        tokio::task::spawn_blocking(move || self.update(change))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    pub fn read_instance<T>(
+        &self,
+        path: &Path,
+        read: impl FnOnce(&super::instance::InstanceConfig) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let state = self.app_state.blocking_lock();
+        super::java::active_instance(&state, path)?;
+        read(&super::instance::InstanceConfig::load(path)?)
+    }
+
+    pub fn update_instance<T>(
+        &self,
+        path: &Path,
+        change: impl FnOnce(&mut super::instance::InstanceConfig) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let state = self.app_state.blocking_lock();
+        super::java::active_instance(&state, path)?;
+        super::instance::InstanceConfig::update(path, change)
+    }
+
+    pub fn ensure_instance_isolation(&self, path: &std::path::Path) -> Result<bool, String> {
+        let state = self.app_state.blocking_lock();
+        crate::config::java::active_instance(&state, path)?;
+        crate::config::isolation::ensure(&state, path)
+    }
+
+    pub fn update_window_settings(
+        &self,
+        settings: WindowSettings,
+    ) -> Result<WindowSettings, String> {
+        settings.validate()?;
+        self.update(|state| {
+            state.window_settings = Some(settings.clone());
+            Ok(settings)
+        })
+    }
+
+    pub fn update_launch_preferences(
+        &self,
+        settings: crate::config::launch_settings::GlobalLaunchPreferences,
+    ) -> Result<crate::config::launch_settings::GlobalLaunchPreferences, String> {
+        settings.validate()?;
+        self.update(|state| {
+            settings.apply(state);
+            Ok(settings.clone())
+        })
+    }
+
+    pub fn update_log_max_lines(&self, lines: u32) -> Result<u32, String> {
+        if lines != 0 && !(50..=2000).contains(&lines) {
+            return Err("Invalid log line limit".into());
+        }
+        self.update(|state| {
+            state.log_max_lines = Some(lines);
+            Ok(lines)
+        })
     }
 
     fn load_or_init(
@@ -534,12 +417,10 @@ impl ConfigManager {
         settings: crate::config::download::DownloadSettings,
     ) -> Result<crate::config::download::DownloadSettings, String> {
         settings.validate()?;
-        let mut state = self.app_state.blocking_lock();
-        let mut candidate = state.clone();
-        candidate.download_settings = Some(settings.clone());
-        save_config_atomically(&self.config_path, &candidate).map_err(|e| format!("{e:?}"))?;
-        *state = candidate;
-        Ok(settings)
+        self.update(|state| {
+            state.download_settings = Some(settings.clone());
+            Ok(settings)
+        })
     }
 
     pub fn select_installed_instance(

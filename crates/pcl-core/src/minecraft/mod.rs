@@ -7,6 +7,7 @@ pub mod java;
 pub mod launch;
 pub mod maven;
 pub mod mod_loader;
+pub mod options;
 pub mod profile;
 pub mod saves;
 pub mod servers;

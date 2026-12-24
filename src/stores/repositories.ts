@@ -56,10 +56,10 @@ export const useRepositoriesStore = defineStore('repositories', {
           },
         ],
       })
-      if (result) {
+      if (result.confirmed && result.input?.trim()) {
         let repoUpdate = await invoke<Repository[]>('add_new_repository', {
           new_repo_path: file,
-          new_repo_name: result.input,
+          new_repo_name: result.input.trim(),
         })
         this.repositories = repoUpdate
       }

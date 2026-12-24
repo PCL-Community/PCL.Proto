@@ -10,16 +10,16 @@ import { dialog } from '@/util/loginErrors'
 
 const emit = defineEmits<{ view: [view: ProfileView] }>()
 const account = useAccountInfo()
-const username = ref(account.username || '')
+const username = ref<string | undefined>(account.username || undefined)
 const uuidType = ref<UuidMode>('standard')
-const uuid = ref('')
+const uuid = ref<string>()
 const creating = ref(false)
 const uuidModes: UuidMode[] = ['standard', 'legacy', 'custom']
 
 /** 对照 CE 的 `PageLoginOffline.BtnLogin_Click`：ID 不规范时允许用户坚持创建。 */
 async function create() {
   if (creating.value) return
-  const name = username.value.trim()
+  const name = username.value?.trim() ?? ''
   if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) {
     const { confirmed } = await dialog({
       title: pclText('Launch.Account.Offline.InvalidPlayerId.Title'),
@@ -29,13 +29,14 @@ async function create() {
     })
     if (!confirmed) return
   }
-  if (uuidType.value === 'custom' && !/^[a-fA-F0-9]{32}$/.test(uuid.value.replaceAll('-', ''))) {
+  const cleanUuid = uuid.value?.replaceAll('-', '')
+  if (uuidType.value === 'custom' && (!cleanUuid || !/^[a-fA-F0-9]{32}$/.test(cleanUuid))) {
     sideTip.show(pclText('Launch.Account.Offline.Uuid.Custom.Input.ToolTip'), 'warn')
     return
   }
   creating.value = true
   try {
-    await account.createOffline(name, uuidType.value, uuid.value.replaceAll('-', '') || undefined)
+    await account.createOffline(name, uuidType.value, cleanUuid || undefined)
     sideTip.show(pclText('Launch.Account.Profile.Created'), 'success')
     emit('view', 'skin')
   } catch (error) {

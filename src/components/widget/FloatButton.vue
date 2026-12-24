@@ -12,14 +12,34 @@ const sideNavState = useSideNavState()
 const rippleVisible = ref(false)
 const tasks = useTaskManager()
 const progress = ref(0)
-const progressTimer = window.setInterval(() => {
-  const target = Number(tasks.totalProgress) / 100
-  progress.value =
-    target <= 0 || target >= 1 || progress.value > target
-      ? target
-      : progress.value * 0.9 + target * 0.1
-}, 50)
-onUnmounted(() => window.clearInterval(progressTimer))
+let progressTimer: number | undefined
+
+function stopProgressTimer() {
+  if (progressTimer !== undefined) {
+    window.clearInterval(progressTimer)
+    progressTimer = undefined
+  }
+}
+
+watch(
+  [() => props.visible, () => props.type],
+  ([visible, type]) => {
+    stopProgressTimer()
+    if (!visible || type !== FloatButtonType.TaskManage) {
+      progress.value = 0
+      return
+    }
+    progressTimer = window.setInterval(() => {
+      const target = Number(tasks.totalProgress) / 100
+      progress.value =
+        target <= 0 || target >= 1 || progress.value > target
+          ? target
+          : progress.value * 0.9 + target * 0.1
+    }, 50)
+  },
+  { immediate: true },
+)
+onUnmounted(stopProgressTimer)
 
 watch([() => props.type, () => props.visible], ([type, visible], [previousType]) => {
   rippleVisible.value =

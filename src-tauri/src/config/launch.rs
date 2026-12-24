@@ -15,22 +15,12 @@ use crate::config::states::{AppState, WindowMode};
 /// CE `_ApplyGameWindowMode`：全屏写 true，跟随启动器/自定义写 false，默认模式不覆盖。
 fn apply_window_mode(directory: &std::path::Path, mode: &WindowMode) {
     let fullscreen = match mode {
-        WindowMode::Fullscreen => true,
-        WindowMode::Launcher | WindowMode::Custom => false,
+        WindowMode::Fullscreen => "true",
+        WindowMode::Launcher | WindowMode::Custom => "false",
         WindowMode::Default => return,
     };
-    let options = directory.join("options.txt");
-    let mut lines = match std::fs::read_to_string(&options) {
-        Ok(content) => content.lines().map(str::to_owned).collect::<Vec<_>>(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => {
-            log::warn!("Cannot read options.txt: {error}");
-            return;
-        }
-    };
-    lines.retain(|line| !line.starts_with("fullscreen:"));
-    lines.push(format!("fullscreen:{fullscreen}"));
-    if let Err(error) = std::fs::write(&options, lines.join("\n") + "\n") {
+    if let Err(error) = pcl_core::minecraft::options::set_option(directory, "fullscreen", fullscreen)
+    {
         log::warn!("Cannot update options.txt: {error}");
     }
 }
@@ -65,13 +55,8 @@ pub fn request(state: &AppState, java: Arc<JavaEntry>) -> Result<LaunchOption, G
         match memory.settings.as_ref().or(state.memory_settings.as_ref()) {
             Some(settings) => {
                 let available = if matches!(settings, crate::config::memory::MemorySettings::Auto) {
-                    match sysinfo::System::new() {
-                        Ok(mut system) => {
-                            system.refresh_memory();
-                            system.available_memory()
-                        }
-                        Err(_) => 0,
-                    }
+                    pcl_core::minecraft::launch::memory::system_memory()
+                        .map_or(0, |mem| mem.available_bytes)
                 } else {
                     0
                 };

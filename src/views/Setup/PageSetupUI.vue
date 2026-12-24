@@ -105,6 +105,73 @@ async function clearTitleLogo() {
     sideTip.show(pclText('Setup.Ui.Error.OperationFailed'), 'warn')
   }
 }
+const featureHideGroups = [
+  {
+    label: 'Setup.Ui.FeatureHide.MainPage',
+    items: [
+      { key: 'CheckHiddenPageDownload', label: 'Setup.Ui.FeatureHide.Item.Download' },
+      { key: 'CheckHiddenPageSetup', label: 'Setup.Ui.FeatureHide.Item.Settings' },
+      { key: 'CheckHiddenPageTools', label: 'Setup.Ui.FeatureHide.Item.Tools' },
+    ],
+  },
+  {
+    label: 'Setup.Ui.FeatureHide.SubSetup',
+    items: [
+      { key: 'CheckHiddenSetupLaunch', label: 'Setup.Ui.FeatureHide.Item.Launch' },
+      { key: 'CheckHiddenSetupJava', label: 'Java' },
+      { key: 'CheckHiddenSetupGameManage', label: 'Setup.Ui.FeatureHide.Item.GameManage' },
+      { key: 'CheckHiddenSetupGameLink', label: 'Setup.Ui.FeatureHide.Item.GameLink' },
+      { key: 'CheckHiddenSetupUI', label: 'Setup.Ui.FeatureHide.Item.Ui' },
+      { key: 'CheckHiddenSetupLauncherLanguage', label: 'Setup.Ui.FeatureHide.Item.Language' },
+      { key: 'CheckHiddenLauncherMisc', label: 'Setup.Ui.FeatureHide.Item.Misc' },
+      { key: 'CheckHiddenSetupUpdate', label: 'Setup.Ui.FeatureHide.Item.Update' },
+      { key: 'CheckHiddenSetupAbout', label: 'Setup.Ui.FeatureHide.Item.About' },
+      { key: 'CheckHiddenSetupFeedback', label: 'Setup.Ui.FeatureHide.Item.Feedback' },
+      { key: 'CheckHiddenSetupLog', label: 'Setup.Ui.FeatureHide.Item.Log' },
+    ],
+  },
+  {
+    label: 'Setup.Ui.FeatureHide.SubTools',
+    items: [
+      { key: 'CheckHiddenToolsGameLink', label: 'Setup.Ui.FeatureHide.Item.Lobby' },
+      { key: 'CheckHiddenToolsTest', label: 'Setup.Ui.FeatureHide.Item.Toolbox' },
+    ],
+  },
+  {
+    label: 'Setup.Ui.FeatureHide.SubInstance',
+    items: [
+      { key: 'CheckHiddenVersionEdit', label: 'Setup.Ui.FeatureHide.Item.Edit' },
+      { key: 'CheckHiddenVersionExport', label: 'Setup.Ui.FeatureHide.Item.Export' },
+      { key: 'CheckHiddenVersionSave', label: 'Setup.Ui.FeatureHide.Item.Save' },
+      { key: 'CheckHiddenVersionScreenshot', label: 'Setup.Ui.FeatureHide.Item.Screenshot' },
+      { key: 'CheckHiddenVersionMod', label: 'Mod' },
+      { key: 'CheckHiddenVersionResourcePack', label: 'Setup.Ui.FeatureHide.Item.ResourcePack' },
+      { key: 'CheckHiddenVersionShader', label: 'Setup.Ui.FeatureHide.Item.Shader' },
+      { key: 'CheckHiddenVersionSchematic', label: 'Setup.Ui.FeatureHide.Item.Schematic' },
+      { key: 'CheckHiddenVersionServer', label: 'Setup.Ui.FeatureHide.Item.Server' },
+    ],
+  },
+  {
+    label: 'Setup.Ui.FeatureHide.SpecificFeature',
+    items: [
+      {
+        key: 'CheckHiddenFunctionSelect',
+        label: 'Setup.Ui.FeatureHide.Item.InstanceSelect',
+        tooltip: 'Setup.Ui.FeatureHide.Item.InstanceSelect.ToolTip',
+      },
+      {
+        key: 'CheckHiddenFunctionModUpdate',
+        label: 'Setup.Ui.FeatureHide.Item.ModUpdate',
+        tooltip: 'Setup.Ui.FeatureHide.Item.ModUpdate.ToolTip',
+      },
+      {
+        key: 'CheckHiddenFunctionHidden',
+        label: 'Setup.Ui.FeatureHide.Item.FeatureHide',
+        tooltip: 'Setup.Ui.FeatureHide.Item.FeatureHide.ToolTip',
+      },
+    ],
+  },
+] as const
 </script>
 <template>
   <div class="pcl-page">
@@ -516,270 +583,25 @@ async function clearTitleLogo() {
         </div>
       </div>
     </PCard>
-    <PCard :title="pclText('Setup.Ui.FeatureHide.Title')">
-      <div style="margin: 0px 15px 15px 25px; display: flex; flex-direction: column">
-        <span style="margin: 1px 0px 1px 0px" class="pcl-text">{{
-          pclText('Setup.Ui.FeatureHide.Description')
-        }}</span>
-        <div
-          style="
-            display: grid;
-            grid-template-columns:
-              auto 18px minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 0.8fr)
-              minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr);
-            grid-template-rows: 4px 30px 30px 30px 30px 30px 30px 30px auto;
-          "
-        >
-          <span
-            style="
-              grid-row: 2 / span 1;
-              grid-column: 1 / span 1;
-              justify-self: start;
-              align-self: center;
-            "
-            class="pcl-text"
-            >{{ pclText('Setup.Ui.FeatureHide.MainPage') }}</span
-          >
-          <PCheckBox
-            disabled
-            style="grid-row: 2 / span 1; grid-column: 3 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenPageDownload"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Download')"
-            v-model="values.CheckHiddenPageDownload"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 2 / span 1; grid-column: 4 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenPageSetup"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Settings')"
-            v-model="values.CheckHiddenPageSetup"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 2 / span 1; grid-column: 5 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenPageTools"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Tools')"
-            v-model="values.CheckHiddenPageTools"
-          />
-          <span
-            style="
-              grid-row: 3 / span 1;
-              grid-column: 1 / span 1;
-              justify-self: start;
-              align-self: center;
-            "
-            class="pcl-text"
-            >{{ pclText('Setup.Ui.FeatureHide.SubSetup') }}</span
-          >
-          <PCheckBox
-            disabled
-            style="grid-row: 3 / span 1; grid-column: 3 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupLaunch"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Launch')"
-            v-model="values.CheckHiddenSetupLaunch"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 3 / span 1; grid-column: 4 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupJava"
-            :label="pclText('Java')"
-            v-model="values.CheckHiddenSetupJava"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 3 / span 1; grid-column: 5 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupGameManage"
-            :label="pclText('Setup.Ui.FeatureHide.Item.GameManage')"
-            v-model="values.CheckHiddenSetupGameManage"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 3 / span 1; grid-column: 6 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupGameLink"
-            :label="pclText('Setup.Ui.FeatureHide.Item.GameLink')"
-            v-model="values.CheckHiddenSetupGameLink"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 3 / span 1; grid-column: 7 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupUI"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Ui')"
-            v-model="values.CheckHiddenSetupUI"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 4 / span 1; grid-column: 3 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupLauncherLanguage"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Language')"
-            v-model="values.CheckHiddenSetupLauncherLanguage"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 4 / span 1; grid-column: 4 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenLauncherMisc"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Misc')"
-            v-model="values.CheckHiddenLauncherMisc"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 4 / span 1; grid-column: 5 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupUpdate"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Update')"
-            v-model="values.CheckHiddenSetupUpdate"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 4 / span 1; grid-column: 6 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupAbout"
-            :label="pclText('Setup.Ui.FeatureHide.Item.About')"
-            v-model="values.CheckHiddenSetupAbout"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 4 / span 1; grid-column: 7 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupFeedback"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Feedback')"
-            v-model="values.CheckHiddenSetupFeedback"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 4 / span 1; grid-column: 8 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenSetupLog"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Log')"
-            v-model="values.CheckHiddenSetupLog"
-          />
-          <span
-            style="
-              grid-row: 5 / span 1;
-              grid-column: 1 / span 1;
-              justify-self: start;
-              align-self: center;
-            "
-            class="pcl-text"
-            >{{ pclText('Setup.Ui.FeatureHide.SubTools') }}</span
-          >
-          <PCheckBox
-            disabled
-            style="grid-row: 5 / span 1; grid-column: 3 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenToolsGameLink"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Lobby')"
-            v-model="values.CheckHiddenToolsGameLink"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 5 / span 1; grid-column: 4 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenToolsTest"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Toolbox')"
-            v-model="values.CheckHiddenToolsTest"
-          />
-          <span
-            style="
-              grid-row: 6 / span 1;
-              grid-column: 1 / span 1;
-              justify-self: start;
-              align-self: center;
-            "
-            class="pcl-text"
-            >{{ pclText('Setup.Ui.FeatureHide.SubInstance') }}</span
-          >
-          <PCheckBox
-            disabled
-            style="grid-row: 6 / span 1; grid-column: 3 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionEdit"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Edit')"
-            v-model="values.CheckHiddenVersionEdit"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 6 / span 1; grid-column: 4 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionExport"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Export')"
-            v-model="values.CheckHiddenVersionExport"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 6 / span 1; grid-column: 5 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionSave"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Save')"
-            v-model="values.CheckHiddenVersionSave"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 6 / span 1; grid-column: 6 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionScreenshot"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Screenshot')"
-            v-model="values.CheckHiddenVersionScreenshot"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 6 / span 1; grid-column: 7 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionMod"
-            :label="pclText('Mod')"
-            v-model="values.CheckHiddenVersionMod"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 7 / span 1; grid-column: 3 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionResourcePack"
-            :label="pclText('Setup.Ui.FeatureHide.Item.ResourcePack')"
-            v-model="values.CheckHiddenVersionResourcePack"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 7 / span 1; grid-column: 4 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionShader"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Shader')"
-            v-model="values.CheckHiddenVersionShader"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 7 / span 1; grid-column: 5 / span 2; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionSchematic"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Schematic')"
-            v-model="values.CheckHiddenVersionSchematic"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 7 / span 1; grid-column: 7 / span 1; align-self: center"
-            id="PageSetupUI-CheckHiddenVersionServer"
-            :label="pclText('Setup.Ui.FeatureHide.Item.Server')"
-            v-model="values.CheckHiddenVersionServer"
-          />
-          <span
-            style="
-              grid-row: 8 / span 1;
-              grid-column: 1 / span 1;
-              justify-self: start;
-              align-self: center;
-            "
-            class="pcl-text"
-            >{{ pclText('Setup.Ui.FeatureHide.SpecificFeature') }}</span
-          >
-          <PCheckBox
-            disabled
-            style="grid-row: 8 / span 1; grid-column: 3 / span 1; align-self: center"
-            :title="pclText('Setup.Ui.FeatureHide.Item.InstanceSelect.ToolTip')"
-            id="PageSetupUI-CheckHiddenFunctionSelect"
-            :label="pclText('Setup.Ui.FeatureHide.Item.InstanceSelect')"
-            v-model="values.CheckHiddenFunctionSelect"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 8 / span 1; grid-column: 4 / span 1; align-self: center"
-            :title="pclText('Setup.Ui.FeatureHide.Item.ModUpdate.ToolTip')"
-            id="PageSetupUI-CheckHiddenFunctionModUpdate"
-            :label="pclText('Setup.Ui.FeatureHide.Item.ModUpdate')"
-            v-model="values.CheckHiddenFunctionModUpdate"
-          />
-          <PCheckBox
-            disabled
-            style="grid-row: 8 / span 1; grid-column: 5 / span 1; align-self: center"
-            :title="pclText('Setup.Ui.FeatureHide.Item.FeatureHide.ToolTip')"
-            id="PageSetupUI-CheckHiddenFunctionHidden"
-            :label="pclText('Setup.Ui.FeatureHide.Item.FeatureHide')"
-            v-model="values.CheckHiddenFunctionHidden"
-          />
-        </div>
+    <PCard :title="pclText('Setup.Ui.FeatureHide.Title')" body-layout="stack">
+      <span class="pcl-text feature-hide-desc">{{
+        pclText('Setup.Ui.FeatureHide.Description')
+      }}</span>
+      <div class="feature-hide-grid">
+        <template v-for="group in featureHideGroups" :key="group.label">
+          <span class="pcl-text feature-hide-label">{{ pclText(group.label) }}</span>
+          <div class="feature-hide-checks">
+            <PCheckBox
+              v-for="item in group.items"
+              :key="item.key"
+              disabled
+              :id="`PageSetupUI-${item.key}`"
+              :title="'tooltip' in item ? pclText(item.tooltip) : undefined"
+              :label="pclText(item.label)"
+              v-model="values[item.key]"
+            />
+          </div>
+        </template>
       </div>
     </PCard>
   </div>
@@ -789,9 +611,25 @@ async function clearTitleLogo() {
 .logo-image-actions {
   justify-content: start;
 }
-</style>
-
-<style scoped>
+.feature-hide-desc {
+  margin-bottom: 8px;
+}
+.feature-hide-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 18px;
+  row-gap: 8px;
+  align-items: start;
+}
+.feature-hide-label {
+  line-height: 26px;
+}
+.feature-hide-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px 12px;
+  align-items: center;
+}
 .homepage-settings {
   display: flex;
   container-type: inline-size;

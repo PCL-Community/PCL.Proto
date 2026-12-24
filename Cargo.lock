@@ -5687,6 +5687,7 @@ dependencies = [
  "local-ip-address",
  "log",
  "md5",
+ "pnet_datalink",
  "rand 0.8.8",
  "regex",
  "reqwest 0.13.5",
@@ -5707,6 +5708,7 @@ dependencies = [
  "trash",
  "uuid",
  "windows-sys 0.61.2",
+ "winreg 0.56.0",
  "zip 9.5.1",
 ]
 
@@ -5724,13 +5726,10 @@ dependencies = [
  "log",
  "open",
  "pcl-core",
- "pnet_datalink",
  "reqwest 0.13.5",
  "serde",
  "serde_json",
  "serde_yaml",
- "sha2 0.10.9",
- "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -5738,10 +5737,7 @@ dependencies = [
  "tauri-plugin-os",
  "tempfile",
  "tokio",
- "trash",
  "uuid",
- "windows-sys 0.61.2",
- "winreg 0.56.0",
  "zip 9.5.1",
 ]
 

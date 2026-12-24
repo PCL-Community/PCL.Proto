@@ -1,3 +1,4 @@
+use super::TempFile;
 use crate::{io::download::DownloadManager, minecraft::version::DownloadFile};
 use anyhow::{Context, ensure};
 use std::path::{Path, PathBuf};
@@ -34,13 +35,6 @@ fn urls(loader: &str, game: &str, version: &str) -> anyhow::Result<(String, Stri
             "https://fabricmc.net/blog".into(),
         )),
         _ => anyhow::bail!("Unsupported loader"),
-    }
-}
-
-struct TempFile(PathBuf);
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
     }
 }
 

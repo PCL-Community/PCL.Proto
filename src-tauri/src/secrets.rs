@@ -26,16 +26,17 @@ fn from_env(name: &str) -> Option<String> {
     usable(std::env::var(name).ok())
 }
 
+pub static MS_CLIENT_ID: LazyLock<Option<String>> = LazyLock::new(|| {
+    compile_time(option_env!("MS_CLIENT_ID"))
+        .or_else(|| from_env("MS_CLIENT_ID"))
+        .or_else(|| from_env("PCL_MS_CLIENT_ID"))
+});
+
 pub fn microsoft_provider() -> pcl_core::minecraft::profile::auth::AuthResult<
     pcl_core::minecraft::profile::auth::microsoft::MicrosoftProvider,
 > {
     use pcl_core::minecraft::profile::auth::{AuthError, microsoft::MicrosoftProvider};
-    static CLIENT_ID: LazyLock<Option<String>> = LazyLock::new(|| {
-        compile_time(option_env!("MS_CLIENT_ID"))
-            .or_else(|| from_env("MS_CLIENT_ID"))
-            .or_else(|| from_env("PCL_MS_CLIENT_ID"))
-    });
-    let id = CLIENT_ID.as_deref().ok_or_else(|| AuthError::configuration(
+    let id = MS_CLIENT_ID.as_deref().ok_or_else(|| AuthError::configuration(
         "未配置微软 OAuth 的 Client ID：请在构建时设置 MS_CLIENT_ID，或通过 .env / 运行环境变量提供"
     ))?;
     MicrosoftProvider::new(ConfigManager::instance().api_client.http_client(), id)

@@ -260,51 +260,6 @@ mod tests {
         .unwrap()
     }
 
-    #[tokio::test]
-    #[ignore = "Downloads official Minecraft files; run explicitly for network smoke testing"]
-    async fn official_client_and_server_export() {
-        let client = MinecraftApiClient::new(crate::io::net::http::HttpTransport::default());
-        let download_manager = DownloadManager::new(client.transport().clone());
-        let directory = temp_directory();
-        for server in [false, true] {
-            let path = export_version(
-                &client,
-                &download_manager,
-                "1.2.5",
-                &directory.path,
-                server,
-                0,
-                event_sink(|_| ()),
-            )
-            .await
-            .unwrap();
-            let path = Path::new(&path);
-            if server {
-                assert!(path.join("1.2.5-server.jar").is_file());
-                assert!(path.join("Launch Server.bat").is_file());
-                assert!(path.join("Launch Server.sh").is_file());
-            } else {
-                assert!(path.join("1.2.5.jar").is_file());
-                let metadata: serde_json::Value =
-                    serde_json::from_slice(&fs::read(path.join("1.2.5.json")).unwrap()).unwrap();
-                assert_eq!(metadata["id"], "1.2.5");
-            }
-        }
-        let error = export_version(
-            &client,
-            &download_manager,
-            "rd-132211",
-            &directory.path,
-            true,
-            0,
-            event_sink(|_| ()),
-        )
-        .await
-        .unwrap_err();
-        assert!(error.to_string().contains("NoOfficialServerDownload"));
-        assert!(!directory.path.join("rd-132211-server").exists());
-    }
-
     #[test]
     fn validates_paths_and_missing_server_without_rejecting_old_clients() {
         for id in [

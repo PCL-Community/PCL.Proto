@@ -1,4 +1,5 @@
-use pcl_core::minecraft::{instance::McInstance, mod_loader::ModLoaderType};
+use pcl_core::minecraft::instance::McInstance;
+use pcl_core::minecraft::launch::memory as core_memory;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -75,39 +76,7 @@ impl MemorySettings {
     }
 }
 
-pub fn automatic(
-    available_bytes: u64,
-    modded: bool,
-    optifine: bool,
-    mod_count: usize,
-) -> Result<usize, String> {
-    if available_bytes == 0 {
-        return Err("Available physical memory is unavailable".into());
-    }
-    let mods = mod_count as f64;
-    let (min, t1, t2, t3) = if modded {
-        (
-            0.5 + mods / 150.0,
-            1.5 + mods / 90.0,
-            2.7 + mods / 50.0,
-            4.5 + mods / 25.0,
-        )
-    } else if optifine {
-        (0.5, 1.5, 3.0, 5.0)
-    } else {
-        (0.5, 1.5, 2.5, 4.0)
-    };
-    let mut available = (available_bytes as f64 / 1_073_741_824.0 * 10.0).round() / 10.0;
-    let mut given: f64 = 0.0;
-    for (delta, ratio) in [(t1, 1.0), (t2 - t1, 0.7), (t3 - t2, 0.4), (t3, 0.15)] {
-        given += (available * ratio).min(delta);
-        available -= delta / ratio;
-        if available < 0.1 {
-            break;
-        }
-    }
-    Ok(((given.max(min) * 10.0).round() / 10.0 * 1024.0).floor() as usize)
-}
+pub use pcl_core::minecraft::launch::memory::automatic;
 
 pub fn resolve(
     settings: &MemorySettings,
@@ -125,71 +94,30 @@ pub fn resolve(
             *maximum_mib as usize,
             initial_mib.map(|value| value as usize),
         ),
-        MemorySettings::Auto => {
-            let modded = matches!(
-                instance.plugin_type,
-                ModLoaderType::Forge
-                    | ModLoaderType::NeoForge
-                    | ModLoaderType::Fabric
-                    | ModLoaderType::LegacyFabric
-                    | ModLoaderType::Quilt
-            );
-            let mut mod_count = 0;
-            if modded {
-                match std::fs::read_dir(game_directory.join("mods")) {
-                    Ok(entries) => {
-                        for entry in entries {
-                            let entry = entry.map_err(|error| error.to_string())?;
-                            if entry
-                                .file_type()
-                                .map_err(|error| error.to_string())?
-                                .is_file()
-                            {
-                                mod_count += 1;
-                            }
-                        }
-                    }
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(error) => {
-                        return Err(format!(
-                            "Cannot inspect mods for memory allocation: {error}"
-                        ));
-                    }
-                }
-            }
-            (
-                automatic(
-                    available_bytes,
-                    modded,
-                    matches!(instance.plugin_type, ModLoaderType::Optifine),
-                    mod_count,
-                )?,
-                None,
-            )
-        }
+        MemorySettings::Auto => (
+            core_memory::automatic_for_instance(available_bytes, instance, game_directory)?,
+            None,
+        ),
     };
-    let maximum = if is_64_bit {
-        maximum
-    } else {
-        maximum.min(1024)
-    };
-    Ok((maximum, initial.map(|value| value.min(maximum))))
+    Ok(core_memory::clamp_for_architecture(
+        maximum, initial, is_64_bit,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pcl_core::minecraft::mod_loader::ModLoaderType;
+
     #[test]
     fn system_memory_is_available_for_auto_allocation() {
-        let mut system = sysinfo::System::new().unwrap();
-        system.refresh_memory();
-        assert!(system.total_memory() > 0);
-        let available = system.available_memory().min(system.total_memory());
+        let mem = core_memory::system_memory().expect("System reported no memory");
+        assert!(mem.total_bytes > 0);
         assert!(
-            available > 0,
+            mem.available_bytes > 0,
             "System reported no available physical memory"
         );
-        assert!(automatic(available, true, false, 0).is_ok());
+        assert!(automatic(mem.available_bytes, true, false, 0).is_ok());
     }
     #[test]
     fn ce_automatic_allocation_stages_and_validation() {

@@ -44,12 +44,15 @@ pub struct McInstance {
     pub plugins_version: BTreeMap<String, String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 // 三个变体都以 InvalidVersion 开头是有意的：它们都表示“这个版本装不起来”。
 #[allow(clippy::enum_variant_names)]
 pub enum McInstanceError {
+    #[error("Invalid version folder")]
     InvalidVersionFolder,
+    #[error("Invalid version JSON")]
     InvalidVersionJson,
+    #[error("Invalid version JAR")]
     InvalidVersionJar,
 }
 
@@ -319,6 +322,37 @@ impl McInstance {
             ),
             _ => {}
         }
+        Ok(())
+    }
+
+    /// Re-download missing or broken client JAR, libraries, natives, and legacy assets.
+    pub async fn repair_files(
+        &self,
+        game_directory: &Path,
+        context: &crate::minecraft::version::McRuleContext,
+        download_manager: &crate::io::download::DownloadManager,
+    ) -> anyhow::Result<()> {
+        let details = self.read_version_json()?;
+        self.repair_client_jar(download_manager)
+            .await
+            .context("Cannot repair client JAR")?;
+        crate::minecraft::installer::prepare_launch_libraries(
+            &details,
+            &self.global_dir,
+            &self.directory,
+            context,
+            download_manager,
+            true,
+        )
+        .await?;
+        crate::minecraft::installer::prepare_legacy_assets(
+            &details,
+            &self.global_dir,
+            game_directory,
+            download_manager,
+            true,
+        )
+        .await?;
         Ok(())
     }
 }

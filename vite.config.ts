@@ -6,7 +6,6 @@ import vue from '@vitejs/plugin-vue'
 import packageJson from './package.json' with { type: 'json' }
 import svgLoader from 'vite-svg-loader'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-// import vueDevTools from 'vite-plugin-vue-devtools'
 
 // https://vite.dev/config/
 let appVersion = packageJson.version
@@ -45,12 +44,7 @@ export default defineConfig({
     // 在 debug 构建中生成 sourcemap
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
   },
-  plugins: [
-    vue(),
-    svgLoader(),
-    vueJsx(),
-    // vueDevTools(),
-  ],
+  plugins: [vue(), svgLoader(), vueJsx()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

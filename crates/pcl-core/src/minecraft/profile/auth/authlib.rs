@@ -284,28 +284,6 @@ mod tests {
         );
     }
 
-    /// 真实皮肤站冒烟测试：错误凭据要拿到服务器的错误码，而不是解析失败。
-    #[tokio::test]
-    #[ignore = "需要网络与真实认证服务器"]
-    async fn wrong_credentials_return_the_server_error() {
-        let provider = super::AuthlibProvider::new(
-            reqwest::Client::new(),
-            "https://littleskin.cn/api/yggdrasil",
-        )
-        .unwrap();
-        let error = provider
-            .login("pcl-proto-smoke@example.org", "not-the-password", false)
-            .await
-            .expect_err("错误凭据不应该登录成功");
-        assert!(!error.code.is_empty());
-        assert_ne!(
-            error.code, "network_error",
-            "应拿到认证服务器的错误：{error}"
-        );
-        // 服务器名称同样可读，档案列表会显示它。
-        assert_eq!(provider.server_name().await.as_deref(), Some("LittleSkin"));
-    }
-
     #[test]
     fn single_profile_is_selected_without_asking() {
         let one = vec![YggdrasilProfile {

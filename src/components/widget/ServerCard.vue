@@ -3,7 +3,7 @@ import PCard from './PCard.vue'
 import PButton from './PButton.vue'
 import PListItem from './PListItem.vue'
 import PSvgIcon from './PSvgIcon.vue'
-import sideTip from '@/composables/sideTip'
+import { copyToClipboard } from '@/util/clipboard'
 import { pclText } from '@/api/pclLocale'
 const props = defineProps<{
   name: string
@@ -15,12 +15,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ connect: []; refresh: []; edit: []; remove: [] }>()
 async function copyAddress() {
-  try {
-    await navigator.clipboard.writeText(props.address)
-    sideTip.show(pclText('Instance.Server.Card.AddressCopied', [props.address]), 'success')
-  } catch {
-    sideTip.show(pclText('Instance.Server.Card.CopyAddressFailed'), 'warn')
-  }
+  await copyToClipboard(
+    props.address,
+    pclText('Instance.Server.Card.AddressCopied', [props.address]),
+    pclText('Instance.Server.Card.CopyAddressFailed'),
+  )
 }
 const fallback = `${import.meta.env.BASE_URL}pcl/images/Icons/NoIcon.png`
 </script>

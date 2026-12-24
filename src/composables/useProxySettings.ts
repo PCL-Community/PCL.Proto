@@ -4,9 +4,9 @@ import { getProxySettings, setProxySettings, type ProxyMode } from '@/api/networ
 
 export function useProxySettings() {
   const mode = ref<ProxyMode>('off')
-  const address = ref('')
-  const username = ref('')
-  const password = ref('')
+  const address = ref<string>()
+  const username = ref<string>()
+  const password = ref<string>()
   const ready = ref(false)
   const busy = ref(false)
   const error = ref<string | null>(null)
@@ -16,9 +16,9 @@ export function useProxySettings() {
     try {
       const settings = await getProxySettings()
       mode.value = settings.mode
-      address.value = settings.address
-      username.value = settings.username
-      password.value = settings.password
+      address.value = settings.address || undefined
+      username.value = settings.username || undefined
+      password.value = settings.password || undefined
       error.value = null
     } catch (failure) {
       error.value = String(failure)
@@ -33,14 +33,14 @@ export function useProxySettings() {
     try {
       const settings = await setProxySettings({
         mode: mode.value,
-        address: address.value.trim(),
-        username: username.value.trim(),
-        password: password.value,
+        address: address.value?.trim() ?? '',
+        username: username.value?.trim() ?? '',
+        password: password.value ?? '',
       })
       mode.value = settings.mode
-      address.value = settings.address
-      username.value = settings.username
-      password.value = settings.password
+      address.value = settings.address || undefined
+      username.value = settings.username || undefined
+      password.value = settings.password || undefined
       error.value = null
     } catch (failure) {
       error.value = String(failure)

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import SetupItem from '@/components/widget/SetupItem.vue'
-import { useSetup } from '@/stores/setup'
 import { watch, computed, onMounted, onUnmounted, ref, reactive } from 'vue'
 import { isTauri } from '@tauri-apps/api/core'
 import type { Platform } from '@tauri-apps/plugin-os'
@@ -32,7 +31,6 @@ import { launchArgumentKeys } from '@/api/launchArguments'
 import { useLaunchArguments } from '@/composables/useLaunchArguments'
 import { invoke } from '@tauri-apps/api/core'
 import sourceDefaults from '@/assets/setting-defaults.json'
-const setup = useSetup()
 const props = defineProps<{ java32Bit?: boolean; memoryOverLimit?: boolean }>()
 const java = useJavaStore()
 const java32Bit = computed(
@@ -46,7 +44,7 @@ const desktop = isTauri()
 const { values } = usePageSettings(
   'PageSetupLaunch',
   {
-    TextArgumentInfo: setup.launch.customInfo,
+    TextArgumentInfo: '',
     ComboArgumentVisibie: '4',
     ComboArgumentWindowType: '1',
   },
@@ -243,13 +241,6 @@ watch(
   { flush: 'sync' },
 )
 
-watch(
-  () => values.TextArgumentInfo,
-  (info) => {
-    setup.launch.customInfo = info || ''
-  },
-  { immediate: true },
-)
 const router = useRouter()
 // 某项仅在特定平台生效时在第三项标注，未标注表示所有平台通用
 const rendererVisible = availableOnPlatform('windows')
@@ -330,13 +321,11 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
       @retry="windowReady ? applyWindowSettings() : loadWindowSettings()"
     />
 
-    <PCard :title="pclText('Setup.Launch.Options.Title')">
-      <div class="pcl-card-body">
-        <div class="settings-grid">
-          <SetupItem
-            :label="pclText('Setup.Launch.Options.InstanceIsolation.Label')"
-            v-slot="{ id }"
-            ><PComboBox
+    <PCard :title="pclText('Setup.Launch.Options.Title')" body-layout="grid">
+      <SetupItem
+        :label="pclText('Setup.Launch.Options.InstanceIsolation.Label')"
+        v-slot="{ id }"
+        ><PComboBox
               :disabled="!desktop || !isolationReady || isolationBusy"
               :key="isolationControlRevision"
               :input-id="id"
@@ -375,7 +364,6 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
               :disabled="!desktop || !infoReady"
               :input-id="id"
               :title="pclText('Setup.Launch.Options.CustomInfo.ToolTip')"
-              :placeholder="pclText('')"
               v-model="values.TextArgumentInfo"
           /></SetupItem>
           <SetupItem :label="pclText('Setup.Launch.Options.Visibility.Label')" v-slot="{ id }"
@@ -461,7 +449,6 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
                   grid-column: 2 / span 1;
                 "
                 v-if="values.ComboArgumentWindowType === '3'"
-                :placeholder="pclText('')"
                 v-model="values.TextArgumentWindowWidth"
               />
               <span
@@ -486,7 +473,6 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
                 "
                 v-if="values.ComboArgumentWindowType === '3'"
                 :title="pclText('Setup.Launch.Options.WindowSize.CustomHeightBug.ToolTip')"
-                :placeholder="pclText('')"
                 v-model="values.TextArgumentWindowHeight"
               /></div
           ></SetupItem>
@@ -516,8 +502,6 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
                 (value) => value !== undefined && changePreferences({ ip_stack: Number(value) })
               "
           /></SetupItem>
-        </div>
-      </div>
     </PCard>
     <PCard :title="pclText('Setup.Launch.Memory.Title')">
       <PHint v-if="java32Bit" severity="warning">{{
@@ -575,7 +559,6 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
                 '\n' +
                 pclText('Proto.LaunchArguments.Hint')
               "
-              :placeholder="pclText('')"
               v-model="argumentJvm"
               @blur="saveArguments()" /></template
         ></SetupItem>
@@ -588,7 +571,6 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
               '\n\n' +
               pclText('Proto.LaunchArguments.Parsing')
             "
-            :placeholder="pclText('')"
             v-model="argumentGame"
             @blur="saveArguments()"
         /></SetupItem>
@@ -597,7 +579,6 @@ function changeAdvanced(field: keyof LaunchPreferences | undefined, value: boole
             :disabled="!desktop || !preferencesReady"
             :input-id="id"
             :title="pclText('Setup.Launch.Advanced.PreLaunchCommand.ToolTip')"
-            :placeholder="pclText('')"
             v-model="preferences.prelaunch_command"
             @blur="changePreferences({ prelaunch_command: preferences.prelaunch_command })"
         /></SetupItem>

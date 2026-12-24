@@ -97,27 +97,11 @@ pub async fn instance_folder_action(
         if instance.directory != instance_directory {
             return Err("Minecraft folder changed; try again".into());
         }
-        let versions = repo
-            .path
-            .join("versions")
-            .canonicalize()
-            .map_err(|e| e.to_string())?;
-        let path = instance
-            .directory
-            .canonicalize()
-            .map_err(|e| e.to_string())?;
-        if path.parent() != Some(versions.as_path())
-            || std::fs::symlink_metadata(&instance.directory)
-                .map_err(|e| e.to_string())?
-                .file_type()
-                .is_symlink()
-        {
-            return Err("Instance directory is not a direct, canonical child of versions".into());
-        }
         if !delete {
+            let path = repo.verify_instance_directory(&instance)?;
             return open_directory(&path);
         }
-        trash::delete(&path).map_err(|e| e.to_string())?;
+        repo.delete_instance(&instance)?;
         manager.update(|state| {
             if state
                 .active_game_instance
@@ -211,55 +195,8 @@ fn rename_instance_inner(
     if new_name == old_name {
         return Ok(instance);
     }
-    let versions = repo
-        .path
-        .join("versions")
-        .canonicalize()
-        .map_err(|error| error.to_string())?;
-    let old_directory = instance
-        .directory
-        .canonicalize()
-        .map_err(|error| error.to_string())?;
-    if old_directory.parent() != Some(versions.as_path())
-        || std::fs::symlink_metadata(&instance.directory)
-            .map_err(|error| error.to_string())?
-            .file_type()
-            .is_symlink()
-    {
-        return Err("Instance directory is not a direct, canonical child of versions".into());
-    }
-    let new_directory = repo.path.join("versions").join(&new_name);
-    if new_directory.exists() {
-        let target = new_directory
-            .canonicalize()
-            .map_err(|error| error.to_string())?;
-        if old_name.to_lowercase() != new_name.to_lowercase() || target != old_directory {
-            return Err("An instance with that name already exists".into());
-        }
-    }
-    pcl_core::minecraft::instance::rename_instance_files(
-        &instance.directory,
-        &new_directory,
-        &old_name,
-        &new_name,
-    )?;
-    let refreshed = match McInstance::from_version_folder(&new_directory, &repo) {
-        Ok(instance) => instance,
-        Err(_) => {
-            let rollback = pcl_core::minecraft::instance::rename_instance_files(
-                &new_directory,
-                &instance.directory,
-                &new_name,
-                &old_name,
-            );
-            return Err(match rollback {
-                Ok(()) => "The renamed instance is no longer valid".into(),
-                Err(error) => {
-                    format!("The renamed instance is no longer valid; rollback failed: {error}")
-                }
-            });
-        }
-    };
+    let refreshed = repo.rename_instance(&instance, &new_name)?;
+    let new_directory = refreshed.directory.clone();
     let saved = manager.update(|state| {
         if state
             .active_game_instance

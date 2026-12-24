@@ -7,6 +7,7 @@
 
 pub mod authlib;
 pub mod connect;
+pub mod flow;
 #[cfg(feature = "microsoft")]
 pub mod microsoft;
 pub mod oauth;
@@ -143,6 +144,88 @@ impl AuthenticationResult {
             profile.xuid = self.xuid.clone();
         }
     }
+}
+
+/// Result of probing a third-party authentication server for authlib-injector
+/// and Yggdrasil Connect (OAuth) capabilities.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthServerInfo {
+    /// API root after following `X-Authlib-Injector-Api-Location`.
+    pub api_location: String,
+    pub server_name: Option<String>,
+    /// Whether Yggdrasil Connect (OAuth) login is supported.
+    pub oauth_supported: bool,
+    pub discovery_address: Option<String>,
+    pub client_id: Option<String>,
+    /// Server homepage URL derived from the API root.
+    pub website: Option<String>,
+}
+
+/// Validate a Minecraft Java Edition player username (3..=16 ASCII alphanumeric or `_`).
+pub fn validate_minecraft_username(name: &str) -> AuthResult<&str> {
+    let trimmed = name.trim();
+    if !(3..=16).contains(&trimmed.chars().count())
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return Err(AuthError::rejected(
+            Some("invalid_player_id".into()),
+            Some("玩家 ID 只能是 3 到 16 位的字母、数字或下划线。".into()),
+        ));
+    }
+    Ok(trimmed)
+}
+
+/// Probe a third-party authentication server to resolve its API root, name, and OAuth metadata.
+pub async fn probe_server<F>(
+    client: &reqwest::Client,
+    address: &str,
+    built_in_client_id: F,
+) -> AuthResult<AuthServerInfo>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let address = address.trim();
+    let api_location = authlib::resolve_api_location(client, address).await;
+    let normalized = authlib::normalize_server(&api_location)?;
+    let built_in = reqwest::Url::parse(&normalized)
+        .ok()
+        .and_then(|url| url.host_str().and_then(|host| built_in_client_id(host)));
+    let server_name = authlib::server_name(client, &normalized).await;
+    let discovery = fetch_discovery(client, &normalized).await;
+    let resolved = match &discovery {
+        Some(discovery_address) => connect::initialize(client, discovery_address, built_in.as_deref())
+            .await
+            .ok(),
+        None => None,
+    };
+    Ok(AuthServerInfo {
+        website: reqwest::Url::parse(&normalized)
+            .ok()
+            .map(|url| format!("{}://{}/", url.scheme(), url.host_str().unwrap_or_default())),
+        api_location: normalized,
+        server_name,
+        oauth_supported: built_in.is_some() || resolved.is_some(),
+        discovery_address: resolved
+            .as_ref()
+            .map(|metadata| metadata.address.clone())
+            .or(discovery),
+        client_id: resolved
+            .as_ref()
+            .map(|metadata| metadata.client_id.clone())
+            .or(built_in),
+    })
+}
+
+async fn fetch_discovery(client: &reqwest::Client, api_root: &str) -> Option<String> {
+    let response = client.get(api_root).send().await.ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let metadata: serde_json::Value = response.json().await.ok()?;
+    connect::discovery_address_of(&metadata)
 }
 
 #[cfg(test)]
